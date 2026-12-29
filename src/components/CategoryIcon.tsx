@@ -1,110 +1,109 @@
-import { siInstagram, siSpotify } from 'simple-icons'
 import type { PasswordCategory } from '../types'
 
-const orb = (highlight: string, mid: string, shade: string) =>
-  `radial-gradient(circle at 28% 16%, ${highlight} 0%, ${mid} 56%, ${shade} 100%)`
+type GlyphName = 'grid' | 'social' | 'card' | 'work' | 'cap' | 'bag' | 'play' | 'sparkle'
 
-interface CategoryStyle {
-  bg: string
-  glyph: 'grid' | 'instagram' | 'card' | 'windows' | 'cap' | 'bag' | 'play' | 'sparkle'
+const GLYPHS: Record<'All' | PasswordCategory, GlyphName> = {
+  All: 'grid',
+  'Social Media': 'social',
+  Banking: 'card',
+  Work: 'work',
+  Education: 'cap',
+  Shopping: 'bag',
+  Entertainment: 'play',
+  Other: 'sparkle',
 }
 
-const CATEGORY_STYLES: Record<'All' | PasswordCategory, CategoryStyle> = {
-  All: { bg: orb('#d7bdff', '#9b72f8', '#5c35c2'), glyph: 'grid' },
-  'Social Media': {
-    bg: 'radial-gradient(circle at 28% 16%, #ffe27a 0%, #f77737 26%, #e1306c 55%, #833ab4 80%, #405de6 100%)',
-    glyph: 'instagram',
-  },
-  Banking: { bg: orb('#80e5c8', '#12a57a', '#075c47'), glyph: 'card' },
-  Work: { bg: orb('#64ccff', '#0e8be8', '#0752a8'), glyph: 'windows' },
-  Education: { bg: orb('#ffd685', '#f59e0b', '#b45c00'), glyph: 'cap' },
-  Shopping: { bg: orb('#ff9d7a', '#f26522', '#b53400'), glyph: 'bag' },
-  Entertainment: {
-    bg: 'radial-gradient(circle at 28% 16%, #7ef5a8 0%, #1ed760 55%, #0b7a3b 100%)',
-    glyph: 'play',
-  },
-  Other: { bg: orb('#c8c4d8', '#6c6880', '#2d2a3a'), glyph: 'sparkle' },
-}
-
-function Glyph({ glyph }: { glyph: CategoryStyle['glyph'] }) {
-  switch (glyph) {
-    case 'instagram':
+function Glyph({ name }: { name: GlyphName }) {
+  const common = {
+    width: 12,
+    height: 12,
+    viewBox: '0 0 24 24',
+    fill: 'none',
+    stroke: 'currentColor',
+    strokeWidth: 2,
+    strokeLinecap: 'round' as const,
+    strokeLinejoin: 'round' as const,
+    'aria-hidden': true,
+  }
+  switch (name) {
+    case 'social':
       return (
-        <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true">
-          <path fill="#ffffff" d={siInstagram.path} />
-        </svg>
-      )
-    case 'play':
-      return (
-        <svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true">
-          <path fill="#081b10" d={siSpotify.path} />
-        </svg>
-      )
-    case 'windows':
-      return (
-        <svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true">
-          <rect x="1" y="1" width="9.6" height="9.6" fill="#f25022" />
-          <rect x="13.4" y="1" width="9.6" height="9.6" fill="#7fba00" />
-          <rect x="1" y="13.4" width="9.6" height="9.6" fill="#00a4ef" />
-          <rect x="13.4" y="13.4" width="9.6" height="9.6" fill="#ffb900" />
+        <svg {...common}>
+          <circle cx="18" cy="5" r="3" />
+          <circle cx="6" cy="12" r="3" />
+          <circle cx="18" cy="19" r="3" />
+          <path d="m8.6 13.5 6.8 4M8.6 10.5l6.8-4" />
         </svg>
       )
     case 'card':
       return (
-        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" aria-hidden="true">
-          <rect x="2.5" y="5" width="19" height="14" rx="3" stroke="#ffffff" strokeWidth="2" />
-          <path d="M2.5 10h19M6.5 15h4" stroke="#ffffff" strokeWidth="2" strokeLinecap="round" />
+        <svg {...common}>
+          <rect x="2" y="5" width="20" height="14" rx="3" />
+          <path d="M2 10h20M6 15h4" />
+        </svg>
+      )
+    case 'work':
+      return (
+        <svg {...common}>
+          <rect x="2" y="7" width="20" height="14" rx="2" />
+          <path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M2 13h20" />
         </svg>
       )
     case 'cap':
       return (
-        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" aria-hidden="true">
-          <path d="M2 9.5 12 5l10 4.5-10 4.5L2 9.5Z" stroke="#ffffff" strokeWidth="1.9" strokeLinejoin="round" />
-          <path d="M6 11.5V16c0 1.7 2.7 3 6 3s6-1.3 6-3v-4.5M21 10v5" stroke="#ffffff" strokeWidth="1.9" strokeLinecap="round" />
+        <svg {...common}>
+          <path d="M2 9 12 5l10 4-10 4L2 9Z" />
+          <path d="M6 11v5c0 1.7 2.7 3 6 3s6-1.3 6-3v-5" />
         </svg>
       )
     case 'bag':
       return (
-        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" aria-hidden="true">
-          <path d="M4 8h16l-1.2 12H5.2L4 8Z" stroke="#ffffff" strokeWidth="1.9" strokeLinejoin="round" />
-          <path d="M8.5 8V6.5a3.5 3.5 0 0 1 7 0V8" stroke="#ffffff" strokeWidth="1.9" strokeLinecap="round" />
+        <svg {...common}>
+          <path d="M4 8h16l-1 12H5L4 8Z" />
+          <path d="M9 8V6a3 3 0 0 1 6 0v2" />
+        </svg>
+      )
+    case 'play':
+      return (
+        <svg {...common}>
+          <circle cx="12" cy="12" r="9" />
+          <path d="m10 8 6 4-6 4V8Z" />
         </svg>
       )
     case 'sparkle':
       return (
-        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" aria-hidden="true">
-          <path d="m12 3 2.1 6.9L21 12l-6.9 2.1L12 21l-2.1-6.9L3 12l6.9-2.1L12 3Z" stroke="#ffffff" strokeWidth="1.8" strokeLinejoin="round" />
+        <svg {...common}>
+          <path d="m12 3 2 7 7 2-7 2-2 7-2-7-7-2 7-2 2-7Z" />
         </svg>
       )
     case 'grid':
     default:
       return (
-        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" aria-hidden="true">
-          <circle cx="8" cy="8" r="2.2" fill="#ffffff" />
-          <circle cx="16" cy="8" r="2.2" fill="#ffffff" />
-          <circle cx="8" cy="16" r="2.2" fill="#ffffff" />
-          <circle cx="16" cy="16" r="2.2" fill="#ffffff" />
+        <svg {...common}>
+          <rect x="3" y="3" width="7" height="7" rx="1.5" />
+          <rect x="14" y="3" width="7" height="7" rx="1.5" />
+          <rect x="3" y="14" width="7" height="7" rx="1.5" />
+          <rect x="14" y="14" width="7" height="7" rx="1.5" />
         </svg>
       )
   }
 }
 
-/** Glossy 3D category logo used inside filter chips and section headings. */
+/** Simple purple-tinted outline icon for category filter chips. */
 export function CategoryIcon({
   category,
-  size = 20,
+  size = 19,
 }: {
   category: 'All' | PasswordCategory
   size?: number
 }) {
-  const style = CATEGORY_STYLES[category] ?? CATEGORY_STYLES.Other
   return (
     <span
       className="category-icon"
-      style={{ width: size, height: size, background: style.bg, borderRadius: Math.round(size * 0.36) }}
+      style={{ width: size, height: size, borderRadius: Math.round(size * 0.34) }}
       aria-hidden="true"
     >
-      <Glyph glyph={style.glyph} />
+      <Glyph name={GLYPHS[category] ?? 'sparkle'} />
     </span>
   )
 }

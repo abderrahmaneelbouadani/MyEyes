@@ -666,49 +666,35 @@ button.list-row:active {
   color: var(--accent);
 }
 
-/* Glossy 3D brand orb tiles with specular highlight, caustic rim & depth shadow */
+/* Clean, simple brand tiles and category icons */
 .service-icon,
 .category-icon {
-  position: relative;
-  overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
   font-weight: 700;
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  box-shadow:
-    inset 0 1.5px 1px rgba(255, 255, 255, 0.42),
-    inset 0 -4px 8px rgba(0, 0, 0, 0.24),
-    0 6px 14px rgba(0, 0, 0, 0.22),
-    0 1px 3px rgba(0, 0, 0, 0.12);
-}
-
-.service-icon::before,
-.category-icon::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: radial-gradient(ellipse 74% 46% at 30% 12%, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0) 72%);
-  pointer-events: none;
 }
 
 .service-icon {
   width: 42px;
   height: 42px;
-  border-radius: 13px;
+  border-radius: 12px;
   font-size: 17px;
   letter-spacing: -0.04em;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.service-icon--flat {
+  border: 0;
+  box-shadow: none;
 }
 
 .service-icon--brand svg,
 .service-letter,
 .category-icon svg {
-  position: relative;
-  z-index: 1;
   display: block;
-  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.28));
 }
 
 .service-letter {
@@ -718,10 +704,9 @@ button.list-row:active {
 }
 
 .category-icon {
-  box-shadow:
-    inset 0 1px 1px rgba(255, 255, 255, 0.48),
-    inset 0 -2px 4px rgba(0, 0, 0, 0.22),
-    0 2px 6px rgba(0, 0, 0, 0.18);
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--accent-border);
 }
 
 .mini-empty {
@@ -1265,12 +1250,12 @@ button.list-row:active {
 }
 
 .social-tile {
-  width: 72px;
+  width: 68px;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   padding: 6px 2px;
   border: 0;
   border-radius: 14px;
@@ -1280,7 +1265,8 @@ button.list-row:active {
   font-weight: 600;
   letter-spacing: -0.01em;
   cursor: pointer;
-  transition: transform 0.15s ease, background 0.15s ease, color 0.15s ease;
+  -webkit-tap-highlight-color: transparent;
+  transition: background 0.15s ease, color 0.15s ease;
 }
 
 .social-tile:hover {
@@ -1289,15 +1275,7 @@ button.list-row:active {
 }
 
 .social-tile:active {
-  transform: scale(0.94);
-}
-
-.social-tile .service-icon {
-  transition: transform 0.18s ease;
-}
-
-.social-tile:hover .service-icon {
-  transform: translateY(-2px) scale(1.04);
+  background: var(--surface-2);
 }
 
 .segmented {

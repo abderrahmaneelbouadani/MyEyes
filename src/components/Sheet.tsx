@@ -21,11 +21,16 @@ export function Sheet({
   size = 'normal',
 }: SheetProps) {
   const panelRef = useRef<HTMLDivElement>(null)
+  const onCloseRef = useRef(onClose)
+
+  useEffect(() => {
+    onCloseRef.current = onClose
+  })
 
   useEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
+      if (e.key === 'Escape') onCloseRef.current()
     }
     document.addEventListener('keydown', onKey)
     const previousOverflow = document.body.style.overflow
@@ -33,13 +38,19 @@ export function Sheet({
     const focusTarget = panelRef.current?.querySelector<HTMLElement>(
       'input:not([type="hidden"]), textarea, select, button',
     )
-    const focusTimer = setTimeout(() => focusTarget?.focus({ preventScroll: true }), 120)
+    // Only focus once when the sheet opens. Re-focusing on re-render steals
+    // focus from the field being typed in and dismisses the keyboard on iOS.
+    const focusTimer = setTimeout(() => {
+      if (!panelRef.current?.contains(document.activeElement)) {
+        focusTarget?.focus({ preventScroll: true })
+      }
+    }, 120)
     return () => {
       document.removeEventListener('keydown', onKey)
       document.body.style.overflow = previousOverflow
       clearTimeout(focusTimer)
     }
-  }, [open, onClose])
+  }, [open])
 
   if (!open) return null
 
