@@ -48,6 +48,11 @@
   --orb-glow: rgba(124, 79, 224, 0.24);
   --orb-ambient: rgba(155, 114, 248, 0.1);
   --orb-grid: rgba(214, 194, 255, 0.12);
+  --mark-ink: #f5f3fa;
+  --tile-bg: rgba(255, 255, 255, 0.06);
+  --vv-height: 100dvh;
+  --vv-top: 0px;
+  --vv-keyboard: 0px;
   --font-ui: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display',
     'DM Sans', 'Segoe UI', Roboto, sans-serif;
   --font-mono: 'SF Mono', ui-monospace, Menlo, Consolas, monospace;
@@ -92,6 +97,8 @@
   --orb-glow: rgba(121, 84, 223, 0.16);
   --orb-ambient: rgba(121, 84, 223, 0.07);
   --orb-grid: rgba(121, 84, 223, 0.12);
+  --mark-ink: #171522;
+  --tile-bg: rgba(23, 21, 34, 0.045);
   --font-ui: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display',
     'DM Sans', 'Segoe UI', Roboto, sans-serif;
   --font-mono: 'SF Mono', ui-monospace, Menlo, Consolas, monospace;
@@ -195,7 +202,8 @@ a {
 }
 
 .app-main {
-  padding: calc(env(safe-area-inset-top) + 18px) 22px calc(100px + env(safe-area-inset-bottom));
+  padding: calc(env(safe-area-inset-top) + 18px) 22px
+    calc(100px + env(safe-area-inset-bottom) + var(--vv-keyboard, 0px));
 }
 
 .screen {
@@ -211,7 +219,7 @@ a {
   position: fixed;
   bottom: 0;
   left: 50%;
-  transform: translateX(-50%);
+  transform: translate(calc(-50%), var(--vv-keyboard, 0px));
   width: 100%;
   max-width: 440px;
   background: var(--nav-bg);
@@ -666,7 +674,7 @@ button.list-row:active {
   color: var(--accent);
 }
 
-/* Clean, simple brand tiles and category icons */
+/* Clean, subtle brand marks and category icons */
 .service-icon,
 .category-icon {
   display: flex;
@@ -682,13 +690,13 @@ button.list-row:active {
   border-radius: 12px;
   font-size: 17px;
   letter-spacing: -0.04em;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  background: var(--tile-bg);
+  border: 1px solid var(--border);
 }
 
 .service-icon--flat {
+  background: transparent;
   border: 0;
-  box-shadow: none;
 }
 
 .service-icon--brand svg,
@@ -2390,6 +2398,53 @@ button.list-row:active {
   transform: translateX(20px);
 }
 
+/* Appearance toggle: iOS-style switch with sun / moon cues inside the track */
+.switch--theme {
+  width: 58px;
+  height: 32px;
+}
+
+.switch--theme .switch-track::after {
+  width: 28px;
+  height: 28px;
+}
+
+.switch--theme input:checked + .switch-track::after {
+  transform: translateX(26px);
+}
+
+.switch--theme .switch-track {
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+.switch-icon {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+}
+
+.switch-icon--sun {
+  left: 5px;
+  color: #fff;
+  opacity: 0;
+}
+
+.switch-icon--moon {
+  right: 6px;
+  color: var(--text-2);
+  opacity: 1;
+}
+
+.switch--theme input:checked + .switch-track .switch-icon--sun {
+  opacity: 1;
+}
+
+.switch--theme input:checked + .switch-track .switch-icon--moon {
+  opacity: 0;
+}
+
 .inline-form {
   display: flex;
   gap: 8px;
@@ -2406,11 +2461,13 @@ button.list-row:active {
 
 .boot-screen,
 .lock-screen {
-  min-height: 100dvh;
+  min-height: var(--vv-height, 100dvh);
   display: flex;
   align-items: center;
+  align-items: safe center;
   justify-content: center;
-  padding: calc(env(safe-area-inset-top) + 24px) 22px calc(env(safe-area-inset-bottom) + 24px);
+  padding: calc(env(safe-area-inset-top) + 24px) 22px
+    calc(env(safe-area-inset-bottom) + 24px + var(--vv-keyboard, 0px));
   background: var(--bg);
 }
 
@@ -2517,7 +2574,10 @@ button.list-row:active {
 
 .sheet-backdrop {
   position: fixed;
-  inset: 0;
+  top: var(--vv-top, 0px);
+  left: 0;
+  right: 0;
+  height: var(--vv-height, 100dvh);
   background: rgba(0, 0, 0, 0.55);
   z-index: 60;
   display: flex;
@@ -2534,7 +2594,7 @@ button.list-row:active {
 .sheet {
   width: 100%;
   max-width: 440px;
-  max-height: 92dvh;
+  max-height: calc(var(--vv-height, 100dvh) - 8px);
   background: var(--surface);
   border-radius: 24px 24px 0 0;
   box-shadow: var(--shadow-sheet);
@@ -2566,6 +2626,7 @@ button.list-row:active {
   gap: 12px;
   padding: 8px 18px 14px;
   border-bottom: 1px solid var(--separator);
+  flex-shrink: 0;
 }
 
 .sheet-title {
@@ -2582,7 +2643,11 @@ button.list-row:active {
 }
 
 .sheet-body {
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
   padding: 16px 18px 22px;
   -webkit-overflow-scrolling: touch;
 }
@@ -2592,6 +2657,7 @@ button.list-row:active {
 }
 
 .sheet-footer {
+  flex-shrink: 0;
   padding: 12px 18px calc(14px + env(safe-area-inset-bottom));
   border-top: 1px solid var(--separator);
   background: var(--surface);
@@ -2599,7 +2665,12 @@ button.list-row:active {
 
 @media (min-width: 520px) {
   .sheet-backdrop { align-items: center; }
-  .sheet { max-width: 420px; border-radius: 24px; max-height: 86dvh; border: 1px solid var(--border); }
+  .sheet {
+    max-width: 420px;
+    border-radius: 24px;
+    max-height: min(86dvh, calc(var(--vv-height, 100dvh) - 24px));
+    border: 1px solid var(--border);
+  }
   .sheet-footer { padding-bottom: 14px; }
 }
 

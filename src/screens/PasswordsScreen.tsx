@@ -649,7 +649,7 @@ export function PasswordsScreen({
                 onClick={() => openSocialService(service)}
                 aria-label={`Open or add ${service.name}`}
               >
-                <ServiceIcon name={service.name} hint={service.url} size={42} flat />
+                <ServiceIcon name={service.name} hint={service.url} size={40} flat />
                 <span>{service.name}</span>
               </button>
             ))}

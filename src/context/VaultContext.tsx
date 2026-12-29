@@ -101,20 +101,37 @@ export function VaultProvider({ children }: { children: ReactNode }) {
     // Dropping state releases all decrypted plaintext from application memory.
     setRecords([])
     clearClipboardNow()
+    statusRef.current = 'locked'
     setStatus('locked')
   }, [clearIdleTimer])
+
+  /**
+   * Schedule auto-lock based on wall-clock time since the last interaction.
+   * Timers are suspended while an iOS app is in the background, so computing
+   * the remaining time on resume ensures the configured duration is respected
+   * (rather than locking instantly on app switch or resetting the timer).
+   */
+  const scheduleAutoLock = useCallback(() => {
+    clearIdleTimer()
+    const minutes = autoLockRef.current
+    if (statusRef.current !== 'unlocked' || minutes <= 0 || !AUTO_LOCK_OPTIONS.includes(minutes)) {
+      return
+    }
+    const remaining = minutes * 60_000 - (Date.now() - lastActivityRef.current)
+    if (remaining <= 0) {
+      lock()
+      return
+    }
+    idleTimerRef.current = setTimeout(lock, remaining)
+  }, [clearIdleTimer, lock])
 
   const noteActivity = useCallback(() => {
     if (statusRef.current !== 'unlocked') return
     const now = Date.now()
     if (now - lastActivityRef.current < 750) return
     lastActivityRef.current = now
-    clearIdleTimer()
-    const minutes = autoLockRef.current
-    if (minutes > 0 && AUTO_LOCK_OPTIONS.includes(minutes)) {
-      idleTimerRef.current = setTimeout(lock, minutes * 60_000)
-    }
-  }, [clearIdleTimer, lock])
+    scheduleAutoLock()
+  }, [scheduleAutoLock])
 
   const activate = useCallback(
     async (session: VaultSession) => {
@@ -122,14 +139,11 @@ export function VaultProvider({ children }: { children: ReactNode }) {
       const loaded = await listRecords(session)
       setRecords(loaded)
       lastActivityRef.current = Date.now()
-      clearIdleTimer()
-      const minutes = autoLockRef.current
-      if (minutes > 0) {
-        idleTimerRef.current = setTimeout(lock, minutes * 60_000)
-      }
+      statusRef.current = 'unlocked'
       setStatus('unlocked')
+      scheduleAutoLock()
     },
-    [clearIdleTimer, lock],
+    [scheduleAutoLock],
   )
 
   useEffect(() => {
@@ -155,29 +169,31 @@ export function VaultProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (status !== 'unlocked') return
     const onActivity = () => noteActivity()
-    const onHide = () => {
-      if (document.visibilityState === 'hidden') lock()
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        // Leave the vault, passkey prompt, and Face ID flow intact. Clear the
+        // frozen timer; elapsed time is measured from lastActivityRef on resume.
+        clearIdleTimer()
+      } else {
+        noteActivity()
+        scheduleAutoLock()
+      }
     }
-    const onUnload = () => lock()
 
     window.addEventListener('pointerdown', onActivity, { passive: true })
     window.addEventListener('keydown', onActivity)
     window.addEventListener('touchstart', onActivity, { passive: true })
     window.addEventListener('scroll', onActivity, { passive: true })
-    document.addEventListener('visibilitychange', onHide)
-    window.addEventListener('pagehide', onUnload)
-    window.addEventListener('freeze', onUnload)
+    document.addEventListener('visibilitychange', onVisibility)
 
     return () => {
       window.removeEventListener('pointerdown', onActivity)
       window.removeEventListener('keydown', onActivity)
       window.removeEventListener('touchstart', onActivity)
       window.removeEventListener('scroll', onActivity)
-      document.removeEventListener('visibilitychange', onHide)
-      window.removeEventListener('pagehide', onUnload)
-      window.removeEventListener('freeze', onUnload)
+      document.removeEventListener('visibilitychange', onVisibility)
     }
-  }, [status, noteActivity, lock])
+  }, [status, clearIdleTimer, noteActivity, scheduleAutoLock])
 
   const requireSession = useCallback((): VaultSession => {
     if (!sessionRef.current) throw new Error('Vault is locked')
@@ -283,12 +299,11 @@ export function VaultProvider({ children }: { children: ReactNode }) {
     (minutes: AutoLockMinutes) => {
       setAutoLockState(minutes)
       saveAutoLockMinutes(minutes)
-      clearIdleTimer()
-      if (statusRef.current === 'unlocked' && minutes > 0) {
-        idleTimerRef.current = setTimeout(lock, minutes * 60_000)
-      }
+      autoLockRef.current = minutes
+      lastActivityRef.current = Date.now()
+      scheduleAutoLock()
     },
-    [clearIdleTimer, lock],
+    [scheduleAutoLock],
   )
 
   const setClipboardAutoClear = useCallback((enabled: boolean) => {

@@ -267,29 +267,21 @@ export function SettingsScreen() {
               </span>
               <div>
                 <strong>Theme</strong>
-                <small>Choose how MyEyes looks</small>
+                <small>{theme === 'dark' ? 'Dark appearance' : 'Light appearance'}</small>
               </div>
             </div>
-            <div className="segmented segmented--compact" role="tablist" aria-label="Theme">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={theme === 'dark'}
-                className={`segmented-btn ${theme === 'dark' ? 'segmented-btn--active' : ''}`}
-                onClick={() => setTheme('dark')}
-              >
-                Dark
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={theme === 'light'}
-                className={`segmented-btn ${theme === 'light' ? 'segmented-btn--active' : ''}`}
-                onClick={() => setTheme('light')}
-              >
-                Light
-              </button>
-            </div>
+            <label className="switch switch--theme">
+              <input
+                type="checkbox"
+                checked={theme === 'light'}
+                onChange={(e) => setTheme(e.target.checked ? 'light' : 'dark')}
+                aria-label="Light theme"
+              />
+              <span className="switch-track">
+                <SunIcon size={13} className="switch-icon switch-icon--sun" />
+                <MoonIcon size={12} className="switch-icon switch-icon--moon" />
+              </span>
+            </label>
           </div>
         </div>
       </section>
