@@ -2328,6 +2328,16 @@ button.list-row:active {
   font-size: 12.5px;
 }
 
+.about-card-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.about-card .btn {
+  flex-shrink: 0;
+  gap: 5px;
+}
+
 .capability-list {
   display: flex;
   flex-direction: column;
@@ -2579,6 +2589,8 @@ button.list-row:active {
   right: 0;
   height: var(--vv-height, 100dvh);
   background: rgba(0, 0, 0, 0.55);
+  overscroll-behavior: contain;
+  touch-action: pan-y;
   z-index: 60;
   display: flex;
   align-items: flex-end;
@@ -2602,6 +2614,7 @@ button.list-row:active {
   flex-direction: column;
   animation: sheetUp 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
   overflow: hidden;
+  touch-action: pan-y;
 }
 
 @keyframes sheetUp {

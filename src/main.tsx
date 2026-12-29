@@ -39,10 +39,36 @@ createRoot(document.getElementById('root')!).render(
 
 // Register the offline service worker in production builds only.
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  let reloading = false
+  let hadController = Boolean(navigator.serviceWorker.controller)
+  const reloadForUpdate = () => {
+    if (reloading) return
+    reloading = true
+    // Reload once so iOS PWA clients never stay stuck on an old cached bundle.
+    window.location.reload()
+  }
+
+  navigator.serviceWorker.addEventListener('message', (event) => {
+    if (event.data?.type === 'MYEYES_UPDATE') reloadForUpdate()
+  })
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    const shouldReload = hadController
+    hadController = true
+    if (shouldReload) reloadForUpdate()
+  })
+
   window.addEventListener('load', () => {
     const swUrl = `${import.meta.env.BASE_URL}service-worker.js`
-    navigator.serviceWorker.register(swUrl).catch(() => {
+    navigator.serviceWorker.register(swUrl).then((reg) => {
+      void reg.update()
+      if (reg.waiting) reg.waiting.postMessage({ type: 'MYEYES_SKIP_WAITING' })
+    }).catch(() => {
       // Offline support is best-effort; the app still works online.
+    })
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        navigator.serviceWorker.getRegistration().then((reg) => void reg?.update()).catch(() => {})
+      }
     })
   })
 }

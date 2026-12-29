@@ -11,10 +11,6 @@ interface SheetProps {
   size?: 'normal' | 'large'
 }
 
-// Ref-counted so overlapping sheets/dialogs never leave body scrolling disabled.
-let openSheetCount = 0
-let savedBodyOverflow = ''
-
 export function Sheet({
   open,
   onClose,
@@ -37,12 +33,10 @@ export function Sheet({
       if (e.key === 'Escape') onCloseRef.current()
     }
     document.addEventListener('keydown', onKey)
-    if (openSheetCount === 0) {
-      savedBodyOverflow = document.body.style.overflow
-      document.body.style.overflow = 'hidden'
-    }
-    openSheetCount += 1
 
+    // Do NOT set body { overflow: hidden } here: on iOS Safari that can freeze
+    // scrolling inside the sheet. touch-action on the backdrop prevents background
+    // panning while .sheet-body remains freely scrollable.
     const focusTarget = panelRef.current?.querySelector<HTMLElement>(
       'input:not([type="hidden"]), textarea, select, button',
     )
@@ -55,10 +49,6 @@ export function Sheet({
     }, 120)
     return () => {
       document.removeEventListener('keydown', onKey)
-      openSheetCount = Math.max(0, openSheetCount - 1)
-      if (openSheetCount === 0) {
-        document.body.style.overflow = savedBodyOverflow
-      }
       clearTimeout(focusTimer)
     }
   }, [open])

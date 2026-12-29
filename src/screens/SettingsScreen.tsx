@@ -20,6 +20,7 @@ import {
   LockIcon,
   LogoutIcon,
   MoonIcon,
+  RefreshIcon,
   ShieldIcon,
   SunIcon,
   TrashIcon,
@@ -27,7 +28,8 @@ import {
   WarningIcon,
 } from '../components/Icons'
 
-const APP_VERSION = '1.0.0'
+const APP_VERSION = '1.0.1'
+const BUILD_TAG = '2026-12-29b'
 
 export function SettingsScreen() {
   const {
@@ -469,10 +471,25 @@ export function SettingsScreen() {
         <h2 className="settings-heading">About</h2>
         <div className="settings-card about-card">
           <div className="about-logo"><ShieldIcon size={22} /></div>
-          <div>
+          <div className="about-card-text">
             <strong>MyEyes</strong>
-            <small>Version {APP_VERSION} · Personal offline vault</small>
+            <small>Version {APP_VERSION} · build {BUILD_TAG}</small>
           </div>
+          <button
+            className="btn btn--secondary btn--sm"
+            type="button"
+            onClick={() => {
+              if (!navigator.onLine) {
+                notify('You are offline — connect to check for updates', 'warning')
+                return
+              }
+              navigator.serviceWorker?.getRegistration().then((reg) => reg?.update()).catch(() => {})
+              notify('Checking for updates…')
+              setTimeout(() => window.location.reload(), 600)
+            }}
+          >
+            <RefreshIcon size={15} /> Refresh
+          </button>
         </div>
       </section>
 
