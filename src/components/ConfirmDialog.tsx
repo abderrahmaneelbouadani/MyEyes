@@ -51,6 +51,16 @@ export function ConfirmDialog({
       open={open}
       onClose={busy ? () => {} : onCancel}
       title={title}
+      action={
+        <button
+          className={`btn btn--sm ${danger ? 'btn--danger' : 'btn--primary'}`}
+          type="button"
+          onClick={() => void handleConfirm()}
+          disabled={!allowed || busy}
+        >
+          {busy ? 'Working…' : confirmLabel}
+        </button>
+      }
       footer={
         <div className="button-row">
           <button className="btn btn--secondary" type="button" onClick={onCancel} disabled={busy}>

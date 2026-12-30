@@ -439,6 +439,16 @@ export function TasksScreen({
         open={editorOpen}
         onClose={() => setEditorOpen(false)}
         title={editing ? 'Edit task' : 'New task'}
+        action={
+          <button
+            className="btn btn--primary btn--sm"
+            type="submit"
+            form="task-form"
+            disabled={saving}
+          >
+            {saving ? 'Saving…' : editing ? 'Save' : 'Add'}
+          </button>
+        }
         footer={
           <div className="button-row">
             {editing && (

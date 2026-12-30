@@ -291,6 +291,16 @@ export function NotesScreen({
         onClose={() => setEditorOpen(false)}
         title={editing ? 'Edit note' : 'New note'}
         subtitle="Only you can read this — encrypted on your device"
+        action={
+          <button
+            className="btn btn--primary btn--sm"
+            type="submit"
+            form="note-form"
+            disabled={saving}
+          >
+            {saving ? 'Saving…' : 'Save'}
+          </button>
+        }
         size="large"
         footer={
           <div className="button-row">

@@ -2610,11 +2610,18 @@ button.list-row:active {
   background: var(--surface);
   border-radius: 24px 24px 0 0;
   box-shadow: var(--shadow-sheet);
-  display: flex;
-  flex-direction: column;
-  animation: sheetUp 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
-  overflow: hidden;
+  /* One scroll container for header, body, and footer — reliable on iOS Safari. */
+  display: block;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
   touch-action: pan-y;
+  animation: sheetUp 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.sheet:focus {
+  outline: none;
 }
 
 @keyframes sheetUp {
@@ -2628,18 +2635,40 @@ button.list-row:active {
   border-radius: 99px;
   background: var(--text-3);
   opacity: 0.5;
-  margin: 9px auto 4px;
-  flex-shrink: 0;
+  margin: 9px auto 8px;
 }
 
 .sheet-head {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--surface);
+  padding: 0 18px 12px;
+  border-bottom: 1px solid var(--separator);
+}
+
+.sheet-head-row {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 12px;
-  padding: 8px 18px 14px;
-  border-bottom: 1px solid var(--separator);
+  gap: 10px;
+}
+
+.sheet-head-text {
+  min-width: 0;
+  flex: 1;
+}
+
+.sheet-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   flex-shrink: 0;
+}
+
+.sheet-head-actions .btn--sm {
+  min-height: 34px;
+  padding: 0 13px;
 }
 
 .sheet-title {
@@ -2656,13 +2685,7 @@ button.list-row:active {
 }
 
 .sheet-body {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  touch-action: pan-y;
-  padding: 16px 18px 22px;
-  -webkit-overflow-scrolling: touch;
+  padding: 16px 18px 18px;
 }
 
 .sheet-body > * + * {
@@ -2670,8 +2693,7 @@ button.list-row:active {
 }
 
 .sheet-footer {
-  flex-shrink: 0;
-  padding: 12px 18px calc(14px + env(safe-area-inset-bottom));
+  padding: 12px 18px calc(16px + env(safe-area-inset-bottom));
   border-top: 1px solid var(--separator);
   background: var(--surface);
 }

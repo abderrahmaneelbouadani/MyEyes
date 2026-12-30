@@ -29,7 +29,7 @@ import {
 } from '../components/Icons'
 
 const APP_VERSION = '1.0.1'
-const BUILD_TAG = '2026-12-29b'
+const BUILD_TAG = '2026-12-30a'
 
 export function SettingsScreen() {
   const {
@@ -499,6 +499,11 @@ export function SettingsScreen() {
         onClose={() => setChangeOpen(false)}
         title="Change Master Password"
         subtitle="Your existing records are re-protected without re-encrypting each item"
+        action={
+          <button className="btn btn--primary btn--sm" type="submit" form="change-pwd-form" disabled={changeBusy}>
+            {changeBusy ? 'Saving…' : 'Save'}
+          </button>
+        }
         footer={
           <div className="button-row">
             <button className="btn btn--secondary" type="button" onClick={() => setChangeOpen(false)}>Cancel</button>
@@ -534,6 +539,11 @@ export function SettingsScreen() {
         onClose={() => setPasskeyOpen(false)}
         title="Set up Passkey / Face ID"
         subtitle="Uses your device authenticator's WebAuthn PRF extension"
+        action={
+          <button className="btn btn--primary btn--sm" type="submit" form="passkey-form" disabled={passkeyBusy}>
+            {passkeyBusy ? 'Setting up…' : 'Register'}
+          </button>
+        }
         footer={
           <div className="button-row">
             <button className="btn btn--secondary" type="button" onClick={() => setPasskeyOpen(false)}>Cancel</button>
@@ -578,6 +588,11 @@ export function SettingsScreen() {
         onClose={() => setExportOpen(false)}
         title="Export encrypted backup"
         subtitle="Your backup is encrypted with a passphrase you choose"
+        action={
+          <button className="btn btn--primary btn--sm" type="submit" form="export-form" disabled={exportBusy}>
+            {exportBusy ? 'Encrypting…' : 'Export'}
+          </button>
+        }
         footer={
           <div className="button-row">
             <button className="btn btn--secondary" type="button" onClick={() => setExportOpen(false)}>Cancel</button>
@@ -625,6 +640,16 @@ export function SettingsScreen() {
         onClose={() => setImportOpen(false)}
         title="Import encrypted backup"
         subtitle="Integrity and passphrase are verified before replacing data"
+        action={
+          <button
+            className="btn btn--primary btn--sm"
+            type="button"
+            disabled={!importReady || importBusy}
+            onClick={() => setImportConfirm(true)}
+          >
+            Restore
+          </button>
+        }
         footer={
           <div className="button-row">
             <button className="btn btn--secondary" type="button" onClick={() => setImportOpen(false)}>Cancel</button>

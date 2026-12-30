@@ -275,6 +275,16 @@ export function PasswordsScreen({
       onClose={() => setEditorOpen(false)}
       title={editing ? 'Edit account' : 'Add password'}
       subtitle="Encrypted with AES-256-GCM before saving"
+      action={
+        <button
+          className="btn btn--primary btn--sm"
+          type="submit"
+          form="password-form"
+          disabled={saving}
+        >
+          {saving ? 'Saving…' : 'Save'}
+        </button>
+      }
       size="large"
       footer={
         <div className="button-row">
