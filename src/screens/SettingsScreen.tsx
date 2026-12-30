@@ -29,7 +29,7 @@ import {
 } from '../components/Icons'
 
 const APP_VERSION = '1.0.1'
-const BUILD_TAG = '2026-12-30a'
+const BUILD_TAG = '2026-12-30b'
 
 export function SettingsScreen() {
   const {

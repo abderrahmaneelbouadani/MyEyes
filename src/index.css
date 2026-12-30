@@ -2593,8 +2593,11 @@ button.list-row:active {
   touch-action: pan-y;
   z-index: 60;
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: center;
+  padding: 12px 10px calc(12px + env(safe-area-inset-bottom));
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   animation: fadeIn 0.18s ease-out both;
 }
 
@@ -2606,9 +2609,11 @@ button.list-row:active {
 .sheet {
   width: 100%;
   max-width: 440px;
-  max-height: calc(var(--vv-height, 100dvh) - 8px);
+  max-height: calc(var(--vv-height, 100dvh) - 24px - env(safe-area-inset-bottom));
+  margin: auto;
   background: var(--surface);
-  border-radius: 24px 24px 0 0;
+  border-radius: 24px;
+  border: 1px solid var(--border);
   box-shadow: var(--shadow-sheet);
   /* One scroll container for header, body, and footer — reliable on iOS Safari. */
   display: block;
@@ -2617,7 +2622,7 @@ button.list-row:active {
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
   touch-action: pan-y;
-  animation: sheetUp 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: sheetUp 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .sheet:focus {
@@ -2699,12 +2704,9 @@ button.list-row:active {
 }
 
 @media (min-width: 520px) {
-  .sheet-backdrop { align-items: center; }
   .sheet {
     max-width: 420px;
-    border-radius: 24px;
     max-height: min(86dvh, calc(var(--vv-height, 100dvh) - 24px));
-    border: 1px solid var(--border);
   }
   .sheet-footer { padding-bottom: 14px; }
 }
