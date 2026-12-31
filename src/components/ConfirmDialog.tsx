@@ -27,7 +27,7 @@ export function ConfirmDialog({
 }: ConfirmDialogProps) {
   const [typed, setTyped] = useState('')
   const [busy, setBusy] = useState(false)
-  const { rendered } = useOverlayTransition(open)
+  const { rendered } = useOverlayTransition(open, 460)
 
   useEffect(() => {
     if (open) {

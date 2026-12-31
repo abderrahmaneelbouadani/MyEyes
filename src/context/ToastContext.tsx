@@ -38,7 +38,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     const removeTimer = window.setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id))
       timers.current.delete(id)
-    }, 3400 + 230)
+    }, 3400 + 340)
     timers.current.set(id, [outTimer, removeTimer])
   }, [])
 

@@ -4,10 +4,10 @@ import { prefersReducedMotion } from './motion'
 export { prefersReducedMotion }
 
 /**
- * Keeps an overlay (sheet / dialog) mounted for its 230ms exit animation,
+ * Keeps an overlay (sheet / dialog) mounted for its 340ms exit animation,
  * mirroring the prototype's `.scrim.enter` → `.scrim.closing` lifecycle.
  */
-export function useOverlayTransition(open: boolean, duration = 230) {
+export function useOverlayTransition(open: boolean, duration = 340) {
   const [state, setState] = useState({ rendered: open, closing: false })
   const renderedRef = useRef(open)
   const timer = useRef<number | null>(null)

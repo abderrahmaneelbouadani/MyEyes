@@ -7,11 +7,23 @@
    ============================================================ */
 
 :root {
-  --safe-top: env(safe-area-inset-top, 0px);
-  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-top: calc(env(safe-area-inset-top, 0px) / var(--ui-scale, 1));
+  --safe-bottom: calc(env(safe-area-inset-bottom, 0px) / var(--ui-scale, 1));
+  --ui-scale: 1;
   --vv-height: 100dvh;
   --vv-top: 0px;
   --vv-keyboard: 0px;
+}
+
+html,
+body {
+  height: 100%;
+  overflow: hidden;
+}
+
+#root {
+  transform-origin: top left;
+  overflow: hidden;
 }
 
 * {
@@ -1602,7 +1614,7 @@ input[type='range'],
   border-radius: 16px;
   background: var(--control-border);
   position: relative;
-  transition: background 0.2s;
+  transition: background 0.28s;
   display: block;
   flex: none;
 }
@@ -1617,7 +1629,7 @@ input[type='range'],
   background: #fff;
   top: 2px;
   left: 2px;
-  transition: transform 0.2s;
+  transition: transform 0.28s;
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.25);
 }
 
@@ -1704,7 +1716,7 @@ input[type='range'],
   justify-content: flex-end;
   overscroll-behavior: contain;
   touch-action: pan-y;
-  animation: fade 0.22s ease backwards;
+  animation: fade 0.34s ease backwards;
 }
 
 .scrim.mid {
@@ -1723,7 +1735,7 @@ input[type='range'],
   border-top: 1px solid var(--border);
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
-  animation: up 0.38s cubic-bezier(0.2, 0.85, 0.2, 1) backwards;
+  animation: up 0.58s cubic-bezier(0.2, 0.85, 0.2, 1) backwards;
 }
 
 .sheet:focus {
@@ -1788,7 +1800,7 @@ input[type='range'],
   padding: var(--s5);
   text-align: center;
   box-shadow: var(--shadow-float);
-  animation: zoom 0.3s cubic-bezier(0.2, 1.4, 0.4, 1) backwards;
+  animation: zoom 0.46s cubic-bezier(0.2, 1.4, 0.4, 1) backwards;
 }
 
 .dialog h2 {
@@ -1823,7 +1835,7 @@ input[type='range'],
   font-weight: 600;
   line-height: 20px;
   color: var(--text);
-  animation: drop 0.36s cubic-bezier(0.2, 1.3, 0.4, 1) backwards;
+  animation: drop 0.54s cubic-bezier(0.2, 1.3, 0.4, 1) backwards;
 }
 
 .toast svg {
@@ -1856,7 +1868,7 @@ input[type='range'],
   font-size: 14px;
   line-height: 19px;
   color: var(--warning-text);
-  animation: shake 0.35s ease;
+  animation: shake 0.5s ease;
 }
 
 .banner span,
@@ -1933,7 +1945,7 @@ input[type='range'],
   background: var(--surface-2);
   border-radius: 6px;
   height: 12px;
-  animation: pulse 1.2s ease-in-out infinite;
+  animation: pulse 1.8s ease-in-out infinite;
 }
 
 .loading-state {
@@ -1966,7 +1978,7 @@ input[type='range'],
   --glow: #4b2ba8;
   --glow-a: 55%;
   --glow-b: 28%;
-  --auth-w: min(100vw, 430px);
+  --auth-w: min(100%, 430px);
   position: relative;
   isolation: isolate;
   width: 100%;
@@ -2659,61 +2671,61 @@ input[type='range'],
 
 @media (prefers-reduced-motion: no-preference) {
   .in-push {
-    animation: push 0.34s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+    animation: push 0.52s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
   }
   .in-pop {
-    animation: popback 0.34s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+    animation: popback 0.52s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
   }
   .in-fade {
-    animation: fade 0.25s ease backwards;
+    animation: fade 0.36s ease backwards;
   }
   .rise {
-    animation: rise 0.42s cubic-bezier(0.2, 0.8, 0.2, 1) var(--d, 0ms) backwards;
+    animation: rise 0.62s cubic-bezier(0.2, 0.8, 0.2, 1) var(--d, 0ms) backwards;
   }
   .scrim.enter {
-    animation: fade 0.22s ease backwards;
+    animation: fade 0.34s ease backwards;
   }
   .scrim.enter .sheet {
-    animation: up 0.38s cubic-bezier(0.2, 0.85, 0.2, 1) backwards;
+    animation: up 0.58s cubic-bezier(0.2, 0.85, 0.2, 1) backwards;
   }
   .scrim.enter .dialog {
-    animation: zoom 0.3s cubic-bezier(0.2, 1.4, 0.4, 1) backwards;
+    animation: zoom 0.46s cubic-bezier(0.2, 1.4, 0.4, 1) backwards;
   }
   .scrim.closing {
     pointer-events: none;
-    animation: fade 0.22s ease reverse forwards;
+    animation: fade 0.34s ease reverse forwards;
   }
   .scrim.closing .sheet {
-    animation: up 0.22s ease-in reverse forwards;
+    animation: up 0.34s ease-in reverse forwards;
   }
   .scrim.closing .dialog {
-    animation: zoom 0.3s cubic-bezier(0.2, 1.4, 0.4, 1) reverse forwards;
+    animation: zoom 0.46s cubic-bezier(0.2, 1.4, 0.4, 1) reverse forwards;
   }
   .toast.enter {
-    animation: drop 0.36s cubic-bezier(0.2, 1.3, 0.4, 1) backwards;
+    animation: drop 0.54s cubic-bezier(0.2, 1.3, 0.4, 1) backwards;
   }
   .toast.out {
     pointer-events: none;
-    animation: drop 0.22s ease-in reverse forwards;
+    animation: drop 0.34s ease-in reverse forwards;
   }
   .tabbar .bounce svg {
-    animation: bounce 0.4s ease;
+    animation: bounce 0.58s ease;
   }
   .task.arrive {
-    animation: arrive 0.9s ease;
+    animation: arrive 1.25s ease;
   }
   svg.pop-in {
-    animation: zoom 0.3s cubic-bezier(0.2, 1.6, 0.4, 1);
+    animation: zoom 0.46s cubic-bezier(0.2, 1.6, 0.4, 1);
   }
   .ibtn.solid svg {
-    animation: bounce 0.4s ease;
+    animation: bounce 0.58s ease;
   }
   .err,
   .banner {
-    animation: shake 0.35s ease;
+    animation: shake 0.5s ease;
   }
   .check.pop i {
-    animation: bounce 0.45s ease;
+    animation: bounce 0.66s ease;
   }
   .check.pop[aria-checked='true']::after {
     content: '';
@@ -2722,16 +2734,16 @@ input[type='range'],
     height: 22px;
     border-radius: 50%;
     border: 2px solid var(--accent);
-    animation: burst 0.5s ease-out forwards;
+    animation: burst 0.72s ease-out forwards;
     pointer-events: none;
   }
   .check.pop svg {
     stroke-dasharray: 24;
-    animation: draw 0.35s ease 0.08s backwards;
+    animation: draw 0.5s ease 0.12s backwards;
   }
   .task .name,
   .task-row-title {
-    transition: color 0.3s, text-decoration-color 0.3s;
+    transition: color 0.42s, text-decoration-color 0.42s;
   }
   .btn,
   .tile,
@@ -2744,14 +2756,14 @@ input[type='range'],
   .note-card,
   .stats button,
   .stat-card {
-    transition: transform 0.14s ease, background-color 0.2s, border-color 0.2s, filter 0.14s;
+    transition: transform 0.2s ease, background-color 0.3s, border-color 0.3s, filter 0.2s;
   }
   :is(.btn:not(:disabled), .tile, .chip, .chip-chip, .fab, .ibtn, .status, .note, .note-card, .stats button, .stat-card):active {
     transform: scale(0.95);
   }
   .li,
   .list-row {
-    transition: background-color 0.15s;
+    transition: background-color 0.22s;
   }
   .li:active,
   .list-row:active {
@@ -2759,22 +2771,22 @@ input[type='range'],
   }
   .bar i,
   .progress-fill {
-    transition: width 0.7s cubic-bezier(0.2, 0.8, 0.2, 1);
+    transition: width 1s cubic-bezier(0.2, 0.8, 0.2, 1);
   }
   .meter i,
   .strength-bar {
-    transition: background-color 0.3s;
+    transition: background-color 0.45s;
   }
   .fab {
-    animation: zoom 0.35s cubic-bezier(0.2, 1.5, 0.4, 1) 0.12s backwards;
+    animation: zoom 0.5s cubic-bezier(0.2, 1.5, 0.4, 1) 0.16s backwards;
   }
   .app-shell::before,
   .auth::before {
-    animation: drift 14s ease-in-out infinite alternate;
+    animation: drift 20s ease-in-out infinite alternate;
   }
   .app-shell::after,
   .auth::after {
-    animation: drift 18s ease-in-out infinite alternate-reverse;
+    animation: drift 26s ease-in-out infinite alternate-reverse;
   }
   .seg.slide {
     position: relative;
@@ -2790,7 +2802,7 @@ input[type='range'],
     background: var(--surface);
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
     transform: translateX(calc(var(--i) * (100% + 2px)));
-    transition: transform 0.34s cubic-bezier(0.3, 1.2, 0.4, 1);
+    transition: transform 0.5s cubic-bezier(0.3, 1.2, 0.4, 1);
   }
   [data-theme='dark'] .seg.slide::before {
     background: #34354c;
@@ -2803,10 +2815,10 @@ input[type='range'],
   .splash .mark,
   .auth.center > .mark {
     transform-origin: center;
-    animation: zoom 0.7s cubic-bezier(0.2, 1.3, 0.4, 1) backwards, blink 3.2s ease 1s infinite;
+    animation: zoom 1s cubic-bezier(0.2, 1.3, 0.4, 1) backwards, blink 5s ease 1.2s infinite;
   }
   .faceid {
-    animation: breathe 2.4s ease-in-out infinite;
+    animation: breathe 3.6s ease-in-out infinite;
   }
 }
 
@@ -2856,8 +2868,8 @@ input[type='range'],
   80% { transform: translateX(-2px); }
 }
 @keyframes blink {
-  0%, 90%, 100% { transform: none; }
-  95% { transform: scaleY(0.12); }
+  0%, 88%, 100% { transform: none; }
+  94% { transform: scaleY(0.12); }
 }
 @keyframes breathe {
   50% { transform: scale(1.05); box-shadow: 0 0 0 12px var(--accent-soft); }

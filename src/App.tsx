@@ -1,10 +1,11 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ThemeProvider } from './context/ThemeContext'
 import { ToastProvider } from './context/ToastContext'
 import { VaultProvider, useVault } from './context/VaultContext'
 import { BottomNav } from './components/BottomNav'
 import { LockScreen } from './components/LockScreen'
 import { BrandEyeIcon } from './components/Icons'
+import { prefersReducedMotion } from './components/motion'
 import { HomeScreen } from './screens/HomeScreen'
 import { PasswordsScreen } from './screens/PasswordsScreen'
 import { NotesScreen } from './screens/NotesScreen'
@@ -21,6 +22,17 @@ function VaultApp() {
     notes: 0,
     tasks: 0,
   })
+  const [splashDone, setSplashDone] = useState(false)
+
+  // Let the full splash logo animation play before revealing the vault.
+  useEffect(() => {
+    if (prefersReducedMotion()) {
+      setSplashDone(true)
+      return
+    }
+    const timer = window.setTimeout(() => setSplashDone(true), 1400)
+    return () => window.clearTimeout(timer)
+  }, [])
 
   const consumeFocus = () => setFocusRecord(null)
 
@@ -51,7 +63,7 @@ function VaultApp() {
     setCreateSignals((s) => (s[kind] ? { ...s, [kind]: 0 } : s))
   }
 
-  if (status === 'loading') {
+  if (status === 'loading' || !splashDone) {
     return (
       <div className="auth splash">
         <BrandEyeIcon size={120} className="mark" />

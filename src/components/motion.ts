@@ -57,7 +57,7 @@ export function useScreenMotion({ route, depth, filter = '' }: ScreenMotionOptio
       if (changed || first) {
         const scroll = root.querySelector<HTMLElement>('.scroll')
         scroll?.querySelectorAll<HTMLElement>(':scope > *').forEach((el, index) => {
-          el.style.setProperty('--d', `${Math.min(index, 8) * 40}ms`)
+          el.style.setProperty('--d', `${Math.min(index, 8) * 55}ms`)
           el.classList.remove('rise')
           void el.offsetWidth
           el.classList.add('rise')
@@ -66,7 +66,7 @@ export function useScreenMotion({ route, depth, filter = '' }: ScreenMotionOptio
         root
           .querySelectorAll<HTMLElement>('.scroll .group, .scroll .note, .scroll .empty, .scroll h3')
           .forEach((el, index) => {
-            el.style.setProperty('--d', `${Math.min(index, 6) * 35}ms`)
+            el.style.setProperty('--d', `${Math.min(index, 6) * 50}ms`)
             el.classList.remove('rise')
             void el.offsetWidth
             el.classList.add('rise')
@@ -88,8 +88,8 @@ export function resetScreenMotion() {
   lastMotion = { route: null, depth: 0, filter: '' }
 }
 
-/** Counts from 0 to `target` over 600ms with an ease-out cubic curve. */
-export function useCountUp(target: number, duration = 600) {
+/** Counts from 0 to `target` over 900ms with an ease-out cubic curve. */
+export function useCountUp(target: number, duration = 900) {
   const [value, setValue] = useState(() => (prefersReducedMotion() ? target : 0))
   const previousTarget = useRef(target)
 

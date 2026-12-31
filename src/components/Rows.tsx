@@ -229,7 +229,7 @@ export function TaskRow({
     const timer = window.setTimeout(() => {
       setArrive(false)
       arrivalRef.current = false
-    }, 950)
+    }, 1300)
     return () => window.clearTimeout(timer)
   }, [task.id])
 
@@ -293,7 +293,7 @@ export function TaskRow({
     setPending(true)
     setVisualDone(next)
     setPop(true)
-    const popTimer = window.setTimeout(() => setPop(false), 460)
+    const popTimer = window.setTimeout(() => setPop(false), 680)
     timersRef.current.push(popTimer)
     navigator.vibrate?.(12)
     const collapseTimer = window.setTimeout(() => {
@@ -312,11 +312,11 @@ export function TaskRow({
           { height: `${row.offsetHeight}px`, opacity: 1, transform: 'none' },
           { height: '0px', opacity: 0, transform: 'translateX(32px)' },
         ],
-        { duration: 280, easing: 'ease-in', fill: 'forwards' },
+        { duration: 420, easing: 'ease-in', fill: 'forwards' },
       )
       animationRef.current = animation
       animation.onfinish = () => commit(next)
-    }, inDetail ? 450 : 520)
+    }, inDetail ? 600 : 700)
     timersRef.current.push(collapseTimer)
   }
 

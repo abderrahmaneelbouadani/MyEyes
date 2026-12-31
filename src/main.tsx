@@ -9,20 +9,59 @@ import App from './App'
  * which hides sheet footers (Save / Register passkey) and page bottoms behind
  * the keyboard. These variables let sheets, navigation, and scroll padding
  * shrink to the area that is actually visible.
+ *
+ * Phones also render a 360pt phone design column scaled to the real layout
+ * width. That keeps the UI large and readable like the package preview, and
+ * keeps it from shrinking if Safari page zoom or "Request Desktop Website"
+ * changes the CSS viewport width. The scale is applied on #root so fixed
+ * overlays stay aligned.
  */
+const DESIGN_WIDTH = 360
+
+function isPhonePortrait() {
+  const screenMin = Math.min(
+    window.screen?.width || window.innerWidth,
+    window.screen?.height || window.innerHeight,
+  )
+  const phoneUa = /iPhone|iPod/i.test(navigator.userAgent)
+  const touchPhone =
+    (navigator.maxTouchPoints ?? 0) > 0 && screenMin <= 500
+  return (phoneUa || touchPhone) && window.innerHeight >= window.innerWidth
+}
+
 function syncVisualViewport() {
-  const root = document.documentElement
+  const docEl = document.documentElement
+  const viewportRoot = document.getElementById('root')
   const vv = window.visualViewport
+  const layoutW = window.innerWidth
+  const layoutH = window.innerHeight
+  const scale = isPhonePortrait() ? Math.max(1, layoutW / DESIGN_WIDTH) : 1
+
+  docEl.style.setProperty('--ui-scale', String(scale))
+
+  if (viewportRoot) {
+    if (scale > 1) {
+      viewportRoot.style.width = `${layoutW / scale}px`
+      viewportRoot.style.height = `${layoutH / scale}px`
+      viewportRoot.style.transform = `scale(${scale})`
+    } else {
+      viewportRoot.style.width = ''
+      viewportRoot.style.height = ''
+      viewportRoot.style.transform = ''
+    }
+  }
+
   if (!vv) {
-    root.style.setProperty('--vv-height', '100dvh')
-    root.style.setProperty('--vv-top', '0px')
-    root.style.setProperty('--vv-keyboard', '0px')
+    docEl.style.setProperty('--vv-height', `${layoutH / scale}px`)
+    docEl.style.setProperty('--vv-top', '0px')
+    docEl.style.setProperty('--vv-keyboard', '0px')
     return
   }
-  const keyboard = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop))
-  root.style.setProperty('--vv-height', `${Math.round(vv.height)}px`)
-  root.style.setProperty('--vv-top', `${Math.round(vv.offsetTop)}px`)
-  root.style.setProperty('--vv-keyboard', `${keyboard}px`)
+  const keyboard =
+    Math.max(0, Math.round(layoutH - vv.height - vv.offsetTop)) / scale
+  docEl.style.setProperty('--vv-height', `${vv.height / scale}px`)
+  docEl.style.setProperty('--vv-top', `${vv.offsetTop / scale}px`)
+  docEl.style.setProperty('--vv-keyboard', `${keyboard}px`)
 }
 
 syncVisualViewport()

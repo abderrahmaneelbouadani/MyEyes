@@ -31,7 +31,7 @@ export function BottomNav({ active, onSelect }: BottomNavProps) {
     previous.current = active
     if (prefersReducedMotion()) return
     setBounce(active)
-    const timer = window.setTimeout(() => setBounce(null), 420)
+    const timer = window.setTimeout(() => setBounce(null), 580)
     return () => window.clearTimeout(timer)
   }, [active])
 
