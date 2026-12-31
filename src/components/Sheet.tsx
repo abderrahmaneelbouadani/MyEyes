@@ -1,30 +1,19 @@
 import { useEffect, useRef, type ReactNode } from 'react'
-import { CloseIcon } from './Icons'
+import { useOverlayTransition } from './useOverlayTransition'
 
 interface SheetProps {
   open: boolean
   onClose: () => void
   title: string
-  subtitle?: string
   /** Primary action pinned in the sticky header so it stays above the iOS keyboard. */
   action?: ReactNode
   children: ReactNode
-  footer?: ReactNode
-  size?: 'normal' | 'large'
 }
 
-export function Sheet({
-  open,
-  onClose,
-  title,
-  subtitle,
-  action,
-  children,
-  footer,
-  size = 'normal',
-}: SheetProps) {
+export function Sheet({ open, onClose, title, action, children }: SheetProps) {
   const panelRef = useRef<HTMLDivElement>(null)
   const onCloseRef = useRef(onClose)
+  const { rendered } = useOverlayTransition(open)
 
   useEffect(() => {
     onCloseRef.current = onClose
@@ -51,11 +40,11 @@ export function Sheet({
     }
   }, [open])
 
-  if (!open) return null
+  if (!open && !rendered) return null
 
   return (
     <div
-      className="sheet-backdrop"
+      className={`scrim ${open ? 'enter' : 'closing'}`}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose()
       }}
@@ -63,28 +52,19 @@ export function Sheet({
       <div
         ref={panelRef}
         tabIndex={-1}
-        className={`sheet sheet--${size}`}
+        className="sheet"
         role="dialog"
         aria-modal="true"
         aria-label={title}
       >
         <div className="sheet-head">
-          <div className="sheet-grabber" aria-hidden="true" />
-          <div className="sheet-head-row">
-            <div className="sheet-head-text">
-              <h2 className="sheet-title">{title}</h2>
-              {subtitle && <p className="sheet-subtitle">{subtitle}</p>}
-            </div>
-            <div className="sheet-head-actions">
-              {action}
-              <button className="icon-btn" type="button" onClick={onClose} aria-label="Close">
-                <CloseIcon size={19} />
-              </button>
-            </div>
-          </div>
+          <button className="tbtn" type="button" onClick={onClose}>
+            Cancel
+          </button>
+          <b className="sheet-title">{title}</b>
+          <div className="sheet-head-actions">{action}</div>
         </div>
         <div className="sheet-body">{children}</div>
-        {footer && <div className="sheet-footer">{footer}</div>}
       </div>
     </div>
   )

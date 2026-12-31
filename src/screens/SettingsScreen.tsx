@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
 import { useVault } from '../context/VaultContext'
 import { useTheme } from '../context/ThemeContext'
 import { useToast } from '../context/ToastContext'
@@ -11,18 +11,27 @@ import type { StorageInfo } from '../lib/db'
 import { Header } from '../components/Header'
 import { Sheet } from '../components/Sheet'
 import { ConfirmDialog } from '../components/ConfirmDialog'
+import { NavBack, ProgressBar, SettingsRowLink, SwitchButton } from '../components/Rows'
+import { TrustFooter } from '../components/TrustFooter'
+import { useScreenMotion } from '../components/motion'
 import {
-  DatabaseIcon,
+  BrandEyeIcon,
+  CheckIcon,
+  ChevronRightIcon,
+  CircleAlertIcon,
+  CircleCheckIcon,
   DownloadIcon,
   FaceIdIcon,
+  HandIcon,
+  HardDriveIcon,
   InfoIcon,
   KeyIcon,
-  LockIcon,
   LogoutIcon,
   MoonIcon,
   RefreshIcon,
   ShieldIcon,
   SunIcon,
+  TimerIcon,
   TrashIcon,
   UploadIcon,
   WarningIcon,
@@ -30,6 +39,53 @@ import {
 
 const APP_VERSION = '1.0.1'
 const BUILD_TAG = '2026-12-30b'
+
+type SubPage = 'appearance' | 'privacy' | 'backup' | 'storage' | 'about'
+
+const AUTO_LOCK_LABEL: Record<AutoLockMinutes, string> = {
+  0: 'Never',
+  1: '1 min',
+  2: '2 min',
+  5: '5 min',
+  10: '10 min',
+  15: '15 min',
+  30: '30 min',
+}
+
+function SettingsIconRow({
+  icon,
+  title,
+  value,
+  danger = false,
+  onClick,
+  action,
+}: {
+  icon: ReactNode
+  title: string
+  value?: string
+  danger?: boolean
+  onClick?: () => void
+  action?: ReactNode
+}) {
+  const inner = (
+    <>
+      <span className="glyph" style={danger ? { background: 'none', color: 'inherit' } : undefined}>
+        {icon}
+      </span>
+      <span className="grow">{title}</span>
+      {value && <span className="val">{value}</span>}
+      {action}
+      <ChevronRightIcon size={18} className="chev" />
+    </>
+  )
+  return onClick ? (
+    <button className={`li${danger ? ' danger' : ''}`} type="button" onClick={onClick}>
+      {inner}
+    </button>
+  ) : (
+    <div className={`li${danger ? ' danger' : ''}`}>{inner}</div>
+  )
+}
 
 export function SettingsScreen() {
   const {
@@ -50,8 +106,15 @@ export function SettingsScreen() {
   const { theme, setTheme } = useTheme()
   const { notify } = useToast()
 
+  const [subPage, setSubPage] = useState<SubPage | null>(null)
+  const screenRef = useScreenMotion({
+    route: subPage ? `settings:${subPage}` : 'settings:root',
+    depth: subPage ? 1 : 0,
+  })
   const [cap, setCap] = useState<CapabilityReport | null>(null)
   const [storage, setStorage] = useState<StorageInfo | null>(null)
+  const [lastBackup, setLastBackup] = useState<string | null>(null)
+  const [backupError, setBackupError] = useState('')
 
   // Master password change
   const [changeOpen, setChangeOpen] = useState(false)
@@ -67,6 +130,9 @@ export function SettingsScreen() {
   const [passkeyError, setPasskeyError] = useState('')
   const [passkeyBusy, setPasskeyBusy] = useState(false)
   const [disablePasskeyConfirm, setDisablePasskeyConfirm] = useState(false)
+
+  // Auto lock sheet
+  const [autoLockOpen, setAutoLockOpen] = useState(false)
 
   // Export backup
   const [exportOpen, setExportOpen] = useState(false)
@@ -159,6 +225,7 @@ export function SettingsScreen() {
   const handleExport = async (e: FormEvent) => {
     e.preventDefault()
     setExportError('')
+    setBackupError('')
     const passphrase = exportPass || exportMaster
     if (exportPass !== exportConfirm) {
       setExportError('Backup passphrase confirmation does not match')
@@ -184,6 +251,7 @@ export function SettingsScreen() {
       setExportMaster('')
       setExportPass('')
       setExportConfirm('')
+      setLastBackup('Today')
       notify('Encrypted backup downloaded', 'success')
     } catch (err) {
       setExportError(err instanceof Error ? err.message : 'Could not create backup')
@@ -203,6 +271,7 @@ export function SettingsScreen() {
 
   const verifyImport = async () => {
     setImportError('')
+    setBackupError('')
     if (!importText) {
       setImportError('Choose a backup file first')
       return
@@ -222,6 +291,7 @@ export function SettingsScreen() {
       notify(`Integrity verified · ${records.length} records ready to import`, 'success')
     } catch (err) {
       setImportError(err instanceof Error ? err.message : 'Backup verification failed')
+      setBackupError('That file could not be read. It may be damaged or not a MyEyes backup. Your current data was not changed.')
       setImportReady(false)
     } finally {
       setImportBusy(false)
@@ -255,320 +325,401 @@ export function SettingsScreen() {
 
   const passkeySupported = cap?.secureContext && cap.webAuthn && cap.platformAuthenticator === true && cap.validRpId
 
+  const pageTitle: Record<SubPage, string> = {
+    appearance: 'Appearance',
+    privacy: 'Privacy',
+    backup: 'Backup',
+    storage: 'Storage',
+    about: 'About',
+  }
+
   return (
-    <div className="screen">
-      <Header title="Settings" subtitle="Privacy, security & appearance" />
+    <div className="screen" ref={screenRef}>
+      {subPage ? (
+        <Header left={<NavBack label="Settings" onClick={() => setSubPage(null)} />} />
+      ) : null}
+      <main className="scroll">
+        {!subPage ? (
+          <>
+            <h1 className="lt" style={{ paddingTop: 12 }}>Settings</h1>
 
-      <section className="settings-section">
-        <h2 className="settings-heading">Appearance</h2>
-        <div className="settings-card">
-          <div className="settings-row">
-            <div className="settings-row-info">
-              <span className="settings-row-icon">
-                {theme === 'dark' ? <MoonIcon size={19} /> : <SunIcon size={19} />}
-              </span>
-              <div>
-                <strong>Theme</strong>
-                <small>{theme === 'dark' ? 'Dark appearance' : 'Light appearance'}</small>
-              </div>
-            </div>
-            <label className="switch switch--theme">
-              <input
-                type="checkbox"
-                checked={theme === 'light'}
-                onChange={(e) => setTheme(e.target.checked ? 'light' : 'dark')}
-                aria-label="Light theme"
+            <div className="label">Appearance</div>
+            <div className="group icons">
+              <SettingsIconRow
+                icon={theme === 'dark' ? <MoonIcon size={17} /> : <SunIcon size={17} />}
+                title="Appearance"
+                value={theme === 'dark' ? 'Dark' : 'Light'}
+                onClick={() => setSubPage('appearance')}
               />
-              <span className="switch-track">
-                <SunIcon size={13} className="switch-icon switch-icon--sun" />
-                <MoonIcon size={12} className="switch-icon switch-icon--moon" />
-              </span>
-            </label>
-          </div>
-        </div>
-      </section>
-
-      <section className="settings-section">
-        <h2 className="settings-heading">Security</h2>
-        <div className="settings-card">
-          <button className="settings-row settings-row--button" type="button" onClick={() => setChangeOpen(true)}>
-            <div className="settings-row-info">
-              <span className="settings-row-icon"><KeyIcon size={19} /></span>
-              <div>
-                <strong>Master Password</strong>
-                <small>Change the password that protects your vault key</small>
-              </div>
             </div>
-            <span className="settings-chevron">Change</span>
-          </button>
 
-          <div className="settings-row">
-            <div className="settings-row-info">
-              <span className="settings-row-icon"><FaceIdIcon size={19} /></span>
-              <div>
-                <strong>Passkey / Face ID</strong>
-                <small>
-                  {passkeyEnabled
-                    ? 'Enabled via WebAuthn PRF key wrapping'
-                    : passkeySupported
-                      ? 'Available on this device'
-                      : 'Not supported on this device/browser'}
-                </small>
-              </div>
-            </div>
-            {passkeyEnabled ? (
-              <button
-                className="btn btn--secondary btn--sm"
-                type="button"
-                onClick={() => setDisablePasskeyConfirm(true)}
-              >
-                Disable
-              </button>
-            ) : (
-              <button
-                className={`btn btn--sm ${passkeySupported ? 'btn--primary' : 'btn--secondary'}`}
-                type="button"
-                onClick={() => setPasskeyOpen(true)}
-              >
-                Set up
-              </button>
-            )}
-          </div>
-
-          <div className="settings-row settings-row--stack">
-            <div className="settings-row-info">
-              <span className="settings-row-icon"><LockIcon size={19} /></span>
-              <div>
-                <strong>Automatic lock</strong>
-                <small>Lock after inactivity (0 = never)</small>
-              </div>
-            </div>
-            <select
-              className="input select select--inline"
-              value={autoLockMinutes}
-              onChange={(e) => setAutoLockMinutes(Number(e.target.value) as AutoLockMinutes)}
-              aria-label="Automatic lock duration"
-            >
-              {AUTO_LOCK_OPTIONS.map((m) => (
-                <option key={m} value={m}>
-                  {m === 0 ? 'Never' : `${m} min`}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="settings-row">
-            <div className="settings-row-info">
-              <span className="settings-row-icon"><ShieldIcon size={19} /></span>
-              <div>
-                <strong>Clear clipboard automatically</strong>
-                <small>20 seconds after copying a secret</small>
-              </div>
-            </div>
-            <label className="switch">
-              <input
-                type="checkbox"
-                checked={clipboardAutoClear}
-                onChange={(e) => setClipboardAutoClear(e.target.checked)}
-                aria-label="Clear clipboard automatically"
+            <div className="label">Security</div>
+            <div className="group icons">
+              <SettingsIconRow
+                icon={<KeyIcon size={17} />}
+                title="Master Password"
+                value="Change"
+                onClick={() => setChangeOpen(true)}
               />
-              <span className="switch-track" />
-            </label>
-          </div>
+              <div className="li">
+                <span className="glyph"><FaceIdIcon size={17} /></span>
+                <span className="grow">Face ID / Passkey</span>
+                {passkeyEnabled ? (
+                  <SwitchButton
+                    checked
+                    label="Disable passkey"
+                    onChange={() => setDisablePasskeyConfirm(true)}
+                  />
+                ) : (
+                  <button
+                    className={`tbtn strong`}
+                    type="button"
+                    onClick={() => setPasskeyOpen(true)}
+                  >
+                    {passkeySupported ? 'Set up' : 'Unavailable'}
+                  </button>
+                )}
+              </div>
+              <SettingsIconRow
+                icon={<TimerIcon size={17} />}
+                title="Automatic lock"
+                value={AUTO_LOCK_LABEL[autoLockMinutes] || `${autoLockMinutes} min`}
+                onClick={() => setAutoLockOpen(true)}
+              />
+              <SettingsIconRow
+                icon={<HandIcon size={17} />}
+                title="Privacy"
+                onClick={() => setSubPage('privacy')}
+              />
+              <SettingsIconRow
+                icon={<LogoutIcon size={17} />}
+                title="Lock now"
+                value="Lock"
+                onClick={lock}
+              />
+            </div>
 
-          <button className="settings-row settings-row--button" type="button" onClick={lock}>
-            <div className="settings-row-info">
-              <span className="settings-row-icon"><LogoutIcon size={19} /></span>
-              <div>
-                <strong>Lock now</strong>
-                <small>Clear decrypted data from memory</small>
-              </div>
+            <div className="label">Data</div>
+            <div className="group icons">
+              <SettingsIconRow
+                icon={<DownloadIcon size={17} />}
+                title="Backup and restore"
+                onClick={() => setSubPage('backup')}
+              />
+              <SettingsIconRow
+                icon={<HardDriveIcon size={17} />}
+                title="Storage"
+                value="On this device"
+                onClick={() => setSubPage('storage')}
+              />
             </div>
-            <span className="settings-chevron">Lock</span>
-          </button>
-        </div>
-        <p className="settings-note">
-          <WarningIcon size={14} /> On iOS Safari, automatic clipboard clearing cannot be guaranteed —
-          the browser may require a new user gesture or permission before overwriting the clipboard.
-          Face ID / Passkey unlock only activates if your authenticator supports the WebAuthn PRF
-          extension; otherwise your Master Password remains required.
-        </p>
-      </section>
 
-      <section className="settings-section">
-        <h2 className="settings-heading">Encrypted backup</h2>
-        <div className="settings-card">
-          <button className="settings-row settings-row--button" type="button" onClick={() => setExportOpen(true)}>
-            <div className="settings-row-info">
-              <span className="settings-row-icon"><DownloadIcon size={19} /></span>
-              <div>
-                <strong>Export encrypted backup</strong>
-                <small>AES-256-GCM file with integrity checksum</small>
-              </div>
+            <div className="label">About</div>
+            <div className="group icons">
+              <SettingsIconRow
+                icon={<InfoIcon size={17} />}
+                title="About MyEyes"
+                value={APP_VERSION}
+                onClick={() => setSubPage('about')}
+              />
             </div>
-            <span className="settings-chevron">Export</span>
-          </button>
-          <button className="settings-row settings-row--button" type="button" onClick={() => setImportOpen(true)}>
-            <div className="settings-row-info">
-              <span className="settings-row-icon"><UploadIcon size={19} /></span>
-              <div>
-                <strong>Import encrypted backup</strong>
-                <small>Verify integrity before restoring records</small>
-              </div>
-            </div>
-            <span className="settings-chevron">Import</span>
-          </button>
-        </div>
-      </section>
 
-      <section className="settings-section">
-        <h2 className="settings-heading">Storage & privacy</h2>
-        <div className="settings-card">
-          <div className="settings-row settings-row--stack">
-            <div className="settings-row-info">
-              <span className="settings-row-icon"><DatabaseIcon size={19} /></span>
-              <div>
-                <strong>Local storage usage</strong>
-                <small>
-                  {storage
-                    ? `${storage.recordCount} encrypted records · ${formatBytes(storage.encryptedBytes)} ciphertext`
-                    : 'Loading…'}
-                </small>
-              </div>
+            <div className="group icons" style={{ marginTop: 24 }}>
+              <SettingsRowLink
+                icon={<TrashIcon size={17} />}
+                title="Clear application data"
+                danger
+                onClick={() => setClearDataConfirm(true)}
+              />
             </div>
-            {storage?.quota != null && (
-              <span className="settings-pill">
-                {formatBytes(storage.usage ?? 0)} / {formatBytes(storage.quota)}
+
+            <div className="banner ok" style={{ marginTop: 24 }}>
+              <ShieldIcon size={20} />
+              <span>
+                <strong>Encrypted on this device</strong> · AES-256-GCM. Your credentials never
+                leave your vault or touch a server.
               </span>
-            )}
-          </div>
-
-          <div className="privacy-list">
-            <div className="privacy-item"><InfoIcon size={15} /> All records are encrypted before IndexedDB storage.</div>
-            <div className="privacy-item"><InfoIcon size={15} /> No servers, accounts, analytics, or tracking.</div>
-            <div className="privacy-item"><InfoIcon size={15} /> Works offline after the first load.</div>
-            <div className="privacy-item"><InfoIcon size={15} /> Key derivation: PBKDF2-SHA256 · {KDF_ITERATIONS.toLocaleString()} iterations.</div>
-          </div>
-
-          <button
-            className="settings-row settings-row--button settings-row--danger"
-            type="button"
-            onClick={() => setClearDataConfirm(true)}
-          >
-            <div className="settings-row-info">
-              <span className="settings-row-icon settings-row-icon--danger"><TrashIcon size={19} /></span>
-              <div>
-                <strong>Delete all local data</strong>
-                <small>Erase vault, keys, records, and passkey</small>
-              </div>
             </div>
-            <span className="settings-chevron">Delete</span>
-          </button>
-        </div>
-      </section>
+            <TrustFooter />
+          </>
+        ) : (
+          <>
+            <h1 className="lt" style={{ marginBottom: 8 }}>{pageTitle[subPage]}</h1>
 
-      <section className="settings-section">
-        <h2 className="settings-heading">About</h2>
-        <div className="settings-card about-card">
-          <div className="about-logo"><ShieldIcon size={22} /></div>
-          <div className="about-card-text">
-            <strong>MyEyes</strong>
-            <small>Version {APP_VERSION} · build {BUILD_TAG}</small>
-          </div>
-          <button
-            className="btn btn--secondary btn--sm"
-            type="button"
-            onClick={() => {
-              if (!navigator.onLine) {
-                notify('You are offline — connect to check for updates', 'warning')
-                return
-              }
-              navigator.serviceWorker?.getRegistration().then((reg) => reg?.update()).catch(() => {})
-              notify('Checking for updates…')
-              setTimeout(() => window.location.reload(), 600)
-            }}
-          >
-            <RefreshIcon size={15} /> Refresh
-          </button>
-        </div>
-      </section>
+            {subPage === 'appearance' && (
+              <>
+                <div className="group icons">
+                  {([
+                    ['dark', <MoonIcon size={17} />, 'Dark mode'],
+                    ['light', <SunIcon size={17} />, 'Light mode'],
+                  ] as const).map(([k, icon, label]) => (
+                    <button
+                      key={k}
+                      className="li"
+                      type="button"
+                      role="radio"
+                      aria-checked={theme === k}
+                      onClick={() => setTheme(k)}
+                    >
+                      <span className="glyph">{icon}</span>
+                      <span className="grow">{label}</span>
+                      <span className="acc" style={{ width: 20 }}>
+                        {theme === k && <CheckIcon size={20} />}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+                <p className="cap" style={{ margin: '8px 16px' }}>
+                  The change applies immediately to every screen.
+                </p>
+              </>
+            )}
 
-      {/* Change Master Password */}
+            {subPage === 'privacy' && (
+              <>
+                <div className="group plain">
+                  <div className="li">
+                    <span className="grow">
+                      <span style={{ display: 'block' }}>Clear clipboard automatically</span>
+                      <span className="cap">20 seconds after copying a secret</span>
+                    </span>
+                    <SwitchButton
+                      checked={clipboardAutoClear}
+                      label="Clear clipboard automatically"
+                      onChange={() => setClipboardAutoClear(!clipboardAutoClear)}
+                    />
+                  </div>
+                  <div className="li">
+                    <span className="grow">
+                      <span style={{ display: 'block' }}>Passkey / Face ID</span>
+                      <span className="cap">
+                        {passkeyEnabled
+                          ? 'Enabled via WebAuthn PRF key wrapping'
+                          : passkeySupported
+                            ? 'Available on this device'
+                            : 'Not supported on this device/browser'}
+                      </span>
+                    </span>
+                    {passkeyEnabled ? (
+                      <button
+                        className="btn btn--secondary btn--sm"
+                        type="button"
+                        onClick={() => setDisablePasskeyConfirm(true)}
+                      >
+                        Disable
+                      </button>
+                    ) : (
+                      <button
+                        className={`btn btn--sm ${passkeySupported ? 'btn--primary' : 'btn--secondary'}`}
+                        type="button"
+                        onClick={() => setPasskeyOpen(true)}
+                      >
+                        Set up
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <div className="banner warn">
+                  <WarningIcon size={20} />
+                  <span>
+                    On iOS Safari, automatic clipboard clearing cannot be guaranteed — the browser
+                    may require a new user gesture or permission before overwriting the clipboard.
+                    Face ID / Passkey unlock only activates if your authenticator supports the
+                    WebAuthn PRF extension; otherwise your Master Password remains required.
+                  </span>
+                </div>
+              </>
+            )}
+
+            {subPage === 'backup' && (
+              <>
+                <p className="sub">An encrypted backup is one file protected by a password you choose.</p>
+                <div className="group plain" style={{ marginTop: 16 }}>
+                  <div className="li">
+                    <span className="grow">Last backup</span>
+                    <span className="val">{lastBackup ?? 'Never'}</span>
+                  </div>
+                </div>
+                {lastBackup && (
+                  <div className="banner ok">
+                    <CircleCheckIcon size={20} />
+                    <span>Backup created. Keep the file somewhere safe, away from this phone.</span>
+                  </div>
+                )}
+                {backupError && (
+                  <div className="banner bad-c" role="alert">
+                    <CircleAlertIcon size={20} />
+                    <span>{backupError}</span>
+                  </div>
+                )}
+                <div className="stack" style={{ marginTop: 16 }}>
+                  <button className="btn btn--primary" type="button" onClick={() => setExportOpen(true)}>
+                    <DownloadIcon size={20} /> Create encrypted backup
+                  </button>
+                  <button className="btn btn--secondary" type="button" onClick={() => setImportOpen(true)}>
+                    <UploadIcon size={20} /> Restore backup
+                  </button>
+                </div>
+              </>
+            )}
+
+            {subPage === 'storage' && (
+              <>
+                <div className="group progress-card">
+                  <div className="row">
+                    <span style={{ fontWeight: 600 }}>On this device</span>
+                    <span className="cap">
+                      {storage ? formatBytes(storage.encryptedBytes) : 'Loading…'}
+                    </span>
+                  </div>
+                  <ProgressBar
+                    percent={
+                      storage?.quota
+                        ? Math.min(100, Math.round(((storage.usage ?? 0) / storage.quota) * 100))
+                        : 12
+                    }
+                  />
+                </div>
+                <div className="group plain" style={{ marginTop: 16 }}>
+                  <div className="li">
+                    <span className="grow">Encrypted records</span>
+                    <span className="val">{storage ? `${storage.recordCount} items` : '—'}</span>
+                  </div>
+                  <div className="li">
+                    <span className="grow">Browser storage used</span>
+                    <span className="val">
+                      {storage?.quota != null
+                        ? `${formatBytes(storage.usage ?? 0)} / ${formatBytes(storage.quota)}`
+                        : '—'}
+                    </span>
+                  </div>
+                  <div className="li">
+                    <span className="grow">Key derivation</span>
+                    <span className="val">PBKDF2-SHA256 · {KDF_ITERATIONS.toLocaleString()}</span>
+                  </div>
+                </div>
+                <p className="cap" style={{ margin: '8px 16px' }}>
+                  Data stays in this browser on this device. Keep a backup.
+                </p>
+              </>
+            )}
+
+            {subPage === 'about' && (
+              <>
+                <div className="center" style={{ padding: 24 }}>
+                  <span className="mark" style={{ width: 88, height: 88 }}>
+                    <BrandEyeIcon size={88} />
+                  </span>
+                  <h2 className="t2" style={{ marginTop: 12 }}>MyEyes</h2>
+                  <p className="sub">Version {APP_VERSION} · build {BUILD_TAG}</p>
+                </div>
+                <div className="group plain">
+                  <div className="li"><span className="grow">Encryption</span><span className="val">AES-256-GCM</span></div>
+                  <div className="li"><span className="grow">Made for</span><span className="val">iPhone</span></div>
+                  <div className="li"><span className="grow">Offline</span><span className="val">Works locally</span></div>
+                </div>
+                <button
+                  className="btn btn--secondary"
+                  style={{ marginTop: 24 }}
+                  type="button"
+                  onClick={() => {
+                    if (!navigator.onLine) {
+                      notify('You are offline — connect to check for updates', 'warning')
+                      return
+                    }
+                    navigator.serviceWorker?.getRegistration().then((reg) => reg?.update()).catch(() => {})
+                    notify('Checking for updates…')
+                    setTimeout(() => window.location.reload(), 600)
+                  }}
+                >
+                  <RefreshIcon size={20} /> Check for updates
+                </button>
+              </>
+            )}
+          </>
+        )}
+      </main>
+
+      {/* Sticky-header sheets keep Save / Export / Restore above the iOS keyboard. */}
       <Sheet
         open={changeOpen}
         onClose={() => setChangeOpen(false)}
-        title="Change Master Password"
-        subtitle="Your existing records are re-protected without re-encrypting each item"
+        title="Change password"
         action={
-          <button className="btn btn--primary btn--sm" type="submit" form="change-pwd-form" disabled={changeBusy}>
+          <button
+            className="tbtn strong"
+            type="submit"
+            form="change-pwd-form"
+            disabled={changeBusy}
+          >
             {changeBusy ? 'Saving…' : 'Save'}
           </button>
-        }
-        footer={
-          <div className="button-row">
-            <button className="btn btn--secondary" type="button" onClick={() => setChangeOpen(false)}>Cancel</button>
-            <button className="btn btn--primary" type="submit" form="change-pwd-form" disabled={changeBusy}>
-              {changeBusy ? 'Updating…' : 'Change password'}
-            </button>
-          </div>
         }
       >
         <form id="change-pwd-form" className="form" onSubmit={(e) => void handleChangePassword(e)}>
           <div className="field">
-            <label className="field-label" htmlFor="cur-pwd">Current Master Password</label>
-            <input id="cur-pwd" className="input" type="password" value={currentPwd}
-              onChange={(e) => setCurrentPwd(e.target.value)} autoComplete="current-password" required />
+            <label htmlFor="cur-pwd">Current Master Password</label>
+            <div className="input">
+              <input id="cur-pwd" type="password" value={currentPwd}
+                onChange={(e) => setCurrentPwd(e.target.value)} autoComplete="current-password" required />
+            </div>
           </div>
           <div className="field">
-            <label className="field-label" htmlFor="new-pwd">New Master Password</label>
-            <input id="new-pwd" className="input" type="password" value={nextPwd}
-              onChange={(e) => setNextPwd(e.target.value)} autoComplete="new-password" minLength={8} required />
+            <label htmlFor="new-pwd">New Master Password</label>
+            <div className="input">
+              <input id="new-pwd" type="password" value={nextPwd}
+                onChange={(e) => setNextPwd(e.target.value)} autoComplete="new-password" minLength={8} required />
+            </div>
           </div>
           <div className="field">
-            <label className="field-label" htmlFor="conf-pwd">Confirm new password</label>
-            <input id="conf-pwd" className="input" type="password" value={confirmPwd}
-              onChange={(e) => setConfirmPwd(e.target.value)} autoComplete="new-password" minLength={8} required />
+            <label htmlFor="conf-pwd">Confirm new password</label>
+            <div className="input">
+              <input id="conf-pwd" type="password" value={confirmPwd}
+                onChange={(e) => setConfirmPwd(e.target.value)} autoComplete="new-password" minLength={8} required />
+            </div>
           </div>
-          {changeError && <p className="form-error" role="alert">{changeError}</p>}
+          {changeError && (
+            <div className="err" role="alert">
+              <CircleAlertIcon size={16} />
+              <span>{changeError}</span>
+            </div>
+          )}
+          <button className="btn btn--primary" style={{ marginTop: 24 }} type="submit" disabled={changeBusy}>
+            {changeBusy ? 'Updating…' : 'Change password'}
+          </button>
         </form>
       </Sheet>
 
-      {/* Passkey setup */}
       <Sheet
         open={passkeyOpen}
         onClose={() => setPasskeyOpen(false)}
         title="Set up Passkey / Face ID"
-        subtitle="Uses your device authenticator's WebAuthn PRF extension"
         action={
-          <button className="btn btn--primary btn--sm" type="submit" form="passkey-form" disabled={passkeyBusy}>
-            {passkeyBusy ? 'Setting up…' : 'Register'}
+          <button
+            className="tbtn strong"
+            type="submit"
+            form="passkey-form"
+            disabled={passkeyBusy}
+          >
+            {passkeyBusy ? '…' : 'Register'}
           </button>
         }
-        footer={
-          <div className="button-row">
-            <button className="btn btn--secondary" type="button" onClick={() => setPasskeyOpen(false)}>Cancel</button>
-            <button className="btn btn--primary" type="submit" form="passkey-form" disabled={passkeyBusy}>
-              {passkeyBusy ? 'Setting up…' : 'Register passkey'}
-            </button>
-          </div>
-        }
       >
-        <div className="callout callout--info">
-          <InfoIcon size={18} />
-          <div>
-            <strong>How this protects your vault</strong>
-            <p>
-              A passkey alone does not unlock encryption. With PRF support, your device
-              generates secret key bytes used to encrypt the Vault Data Key. If PRF is
-              unavailable, setup is refused and your Master Password remains required.
-            </p>
-          </div>
+        <div className="banner ok">
+          <ShieldIcon size={20} />
+          <span>
+            <strong>How this protects your vault</strong> A passkey alone does not unlock encryption.
+            With PRF support, your device generates secret key bytes used to encrypt the Vault Data
+            Key. If PRF is unavailable, setup is refused and your Master Password remains required.
+          </span>
         </div>
         <form id="passkey-form" className="form" onSubmit={(e) => void handleEnablePasskey(e)}>
           <div className="field">
-            <label className="field-label" htmlFor="passkey-master">Confirm Master Password</label>
-            <input id="passkey-master" className="input" type="password" value={passkeyPwd}
-              onChange={(e) => setPasskeyPwd(e.target.value)} autoComplete="current-password" required />
+            <label htmlFor="passkey-master">Confirm Master Password</label>
+            <div className="input">
+              <input id="passkey-master" type="password" value={passkeyPwd}
+                onChange={(e) => setPasskeyPwd(e.target.value)} autoComplete="current-password" required />
+            </div>
           </div>
           {cap && (
             <div className="capability-list">
@@ -578,90 +729,116 @@ export function SettingsScreen() {
               <div><span>PRF capability hint</span><strong>{cap.prfApiDetected ? 'Yes' : 'Not reported'}</strong></div>
             </div>
           )}
-          {passkeyError && <p className="form-error" role="alert">{passkeyError}</p>}
+          {passkeyError && (
+            <div className="err" role="alert">
+              <CircleAlertIcon size={16} />
+              <span>{passkeyError}</span>
+            </div>
+          )}
+          <button className="btn btn--primary" style={{ marginTop: 20 }} type="submit" disabled={passkeyBusy}>
+            {passkeyBusy ? 'Setting up…' : 'Register passkey'}
+          </button>
         </form>
       </Sheet>
 
-      {/* Export backup */}
+      <Sheet
+        open={autoLockOpen}
+        onClose={() => setAutoLockOpen(false)}
+        title="Automatic lock"
+      >
+        <div className="group plain">
+          {AUTO_LOCK_OPTIONS.map((m) => (
+            <button
+              className="li"
+              key={m}
+              type="button"
+              role="radio"
+              aria-checked={autoLockMinutes === m}
+              onClick={() => {
+                setAutoLockMinutes(m)
+                setAutoLockOpen(false)
+              }}
+            >
+              <span className="grow">{m === 0 ? 'Never' : `After ${m} minute${m === 1 ? '' : 's'}`}</span>
+              <span className="acc" style={{ width: 20 }}>
+                {autoLockMinutes === m && <CheckIcon size={20} />}
+              </span>
+            </button>
+          ))}
+        </div>
+      </Sheet>
+
       <Sheet
         open={exportOpen}
         onClose={() => setExportOpen(false)}
         title="Export encrypted backup"
-        subtitle="Your backup is encrypted with a passphrase you choose"
         action={
-          <button className="btn btn--primary btn--sm" type="submit" form="export-form" disabled={exportBusy}>
-            {exportBusy ? 'Encrypting…' : 'Export'}
+          <button
+            className="tbtn strong"
+            type="submit"
+            form="export-form"
+            disabled={exportBusy}
+          >
+            {exportBusy ? '…' : 'Export'}
           </button>
-        }
-        footer={
-          <div className="button-row">
-            <button className="btn btn--secondary" type="button" onClick={() => setExportOpen(false)}>Cancel</button>
-            <button className="btn btn--primary" type="submit" form="export-form" disabled={exportBusy}>
-              {exportBusy ? 'Encrypting…' : 'Download backup'}
-            </button>
-          </div>
         }
       >
         <form id="export-form" className="form" onSubmit={(e) => void handleExport(e)}>
           <div className="field">
-            <label className="field-label" htmlFor="export-master">Current Master Password *</label>
-            <input id="export-master" className="input" type="password" value={exportMaster}
-              onChange={(e) => setExportMaster(e.target.value)} autoComplete="current-password" required />
-          </div>
-          <div className="field">
-            <label className="field-label" htmlFor="export-pass">Backup passphrase</label>
-            <input id="export-pass" className="input" type="password" value={exportPass}
-              onChange={(e) => setExportPass(e.target.value)} autoComplete="new-password"
-              placeholder="Leave blank to reuse your Master Password" />
-          </div>
-          <div className="field">
-            <label className="field-label" htmlFor="export-confirm">Confirm backup passphrase</label>
-            <input id="export-confirm" className="input" type="password" value={exportConfirm}
-              onChange={(e) => setExportConfirm(e.target.value)} autoComplete="new-password"
-              placeholder="Repeat backup passphrase" />
-          </div>
-          <div className="callout callout--info">
-            <ShieldIcon size={18} />
-            <div>
-              <strong>Encrypted end-to-end</strong>
-              <p>
-                Passwords, notes, and tasks are never exported in plain text. Store the backup
-                file and its passphrase in separate safe places.
-              </p>
+            <label htmlFor="export-master">Current Master Password *</label>
+            <div className="input">
+              <input id="export-master" type="password" value={exportMaster}
+                onChange={(e) => setExportMaster(e.target.value)} autoComplete="current-password" required />
             </div>
           </div>
-          {exportError && <p className="form-error" role="alert">{exportError}</p>}
+          <div className="field">
+            <label htmlFor="export-pass">Backup passphrase</label>
+            <div className="input">
+              <input id="export-pass" type="password" value={exportPass}
+                onChange={(e) => setExportPass(e.target.value)} autoComplete="new-password"
+                placeholder="Leave blank to reuse your Master Password" />
+            </div>
+          </div>
+          <div className="field">
+            <label htmlFor="export-confirm">Confirm backup passphrase</label>
+            <div className="input">
+              <input id="export-confirm" type="password" value={exportConfirm}
+                onChange={(e) => setExportConfirm(e.target.value)} autoComplete="new-password"
+                placeholder="Repeat backup passphrase" />
+            </div>
+          </div>
+          <div className="banner ok">
+            <ShieldIcon size={20} />
+            <span>
+              <strong>Encrypted end-to-end</strong> Passwords, notes, and tasks are never exported in
+              plain text. Store the backup file and its passphrase in separate safe places.
+            </span>
+          </div>
+          {exportError && (
+            <div className="err" role="alert">
+              <CircleAlertIcon size={16} />
+              <span>{exportError}</span>
+            </div>
+          )}
+          <button className="btn btn--primary" style={{ marginTop: 20 }} type="submit" disabled={exportBusy}>
+            {exportBusy ? 'Encrypting…' : 'Download backup'}
+          </button>
         </form>
       </Sheet>
 
-      {/* Import backup */}
       <Sheet
         open={importOpen}
         onClose={() => setImportOpen(false)}
-        title="Import encrypted backup"
-        subtitle="Integrity and passphrase are verified before replacing data"
+        title="Restore backup"
         action={
           <button
-            className="btn btn--primary btn--sm"
+            className="tbtn strong"
             type="button"
             disabled={!importReady || importBusy}
             onClick={() => setImportConfirm(true)}
           >
             Restore
           </button>
-        }
-        footer={
-          <div className="button-row">
-            <button className="btn btn--secondary" type="button" onClick={() => setImportOpen(false)}>Cancel</button>
-            <button
-              className="btn btn--primary"
-              type="button"
-              disabled={!importReady || importBusy}
-              onClick={() => setImportConfirm(true)}
-            >
-              Restore records
-            </button>
-          </div>
         }
       >
         <div className="form">
@@ -678,16 +855,18 @@ export function SettingsScreen() {
             aria-label="Encrypted backup file"
           />
           <div className="field">
-            <label className="field-label" htmlFor="import-pass">Backup passphrase</label>
-            <input id="import-pass" className="input" type="password" value={importPass}
-              onChange={(e) => {
-                setImportPass(e.target.value)
-                setImportReady(false)
-              }}
-              autoComplete="off" required />
+            <label htmlFor="import-pass">Backup passphrase</label>
+            <div className="input">
+              <input id="import-pass" type="password" value={importPass}
+                onChange={(e) => {
+                  setImportPass(e.target.value)
+                  setImportReady(false)
+                }}
+                autoComplete="off" required />
+            </div>
           </div>
           <button
-            className="btn btn--secondary btn--full"
+            className="btn btn--secondary"
             type="button"
             onClick={() => void verifyImport()}
             disabled={importBusy || !importText || !importPass}
@@ -699,7 +878,12 @@ export function SettingsScreen() {
               Backup verified — ready to restore.
             </p>
           )}
-          {importError && <p className="form-error" role="alert">{importError}</p>}
+          {importError && (
+            <div className="err" role="alert">
+              <CircleAlertIcon size={16} />
+              <span>{importError}</span>
+            </div>
+          )}
         </div>
       </Sheet>
 
@@ -725,9 +909,9 @@ export function SettingsScreen() {
 
       <ConfirmDialog
         open={clearDataConfirm}
-        title="Delete all local data?"
-        message="This permanently erases your encrypted vault, all passwords, notes, checklists, tasks, and passkey from this device. Export an encrypted backup first if you may need it later."
-        confirmLabel="Delete everything"
+        title="Clear all data?"
+        message="This erases every password, note, task and the passkey on this device. Type DELETE to confirm."
+        confirmLabel="Erase everything"
         danger
         requireText="DELETE"
         onConfirm={handleClearData}

@@ -4,23 +4,35 @@ import { useToast } from '../context/ToastContext'
 import { createId, formatDateTime, formatShortDate } from '../lib/format'
 import { NOTE_CATEGORIES, type Note, type NoteCategory, type VaultRecord } from '../types'
 import { Header } from '../components/Header'
-import { Sheet } from '../components/Sheet'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { EmptyState } from '../components/EmptyState'
+import { NavBack, NoteCard } from '../components/Rows'
+import { useScreenMotion } from '../components/motion'
 import {
-  EditIcon,
+  BriefcaseIcon,
+  CircleAlertIcon,
+  FolderIcon,
+  LightbulbIcon,
+  ListIcon,
   NoteIcon,
   PinFilledIcon,
   PinIcon,
+  FlagIcon,
   PlusIcon,
   SearchIcon,
+  SearchXIcon,
+  SquareCheckIcon,
+  SquarePenIcon,
   TrashIcon,
+  UserRoundIcon,
+  XIcon,
 } from '../components/Icons'
 
 interface NotesScreenProps {
   createRequest: number
   focusRecord: VaultRecord | null
   onConsumeFocus: () => void
+  onConsumeCreate: () => void
 }
 
 interface NoteForm {
@@ -41,6 +53,7 @@ export function NotesScreen({
   createRequest,
   focusRecord,
   onConsumeFocus,
+  onConsumeCreate,
 }: NotesScreenProps) {
   const { records, saveRecord, deleteVaultRecord } = useVault()
   const { notify } = useToast()
@@ -52,6 +65,21 @@ export function NotesScreen({
   const [formError, setFormError] = useState('')
   const [saving, setSaving] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<Note | null>(null)
+  const [categoriesOpen, setCategoriesOpen] = useState(false)
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const screenRef = useScreenMotion({
+    route: editorOpen
+      ? editing
+        ? 'notes:edit'
+        : 'notes:new'
+      : categoriesOpen
+        ? 'notes:categories'
+        : selectedId
+          ? `notes:detail:${selectedId}`
+          : 'notes:list',
+    depth: editorOpen ? 2 : categoriesOpen ? 1 : selectedId ? 1 : 0,
+    filter: editorOpen || categoriesOpen || selectedId ? '' : category,
+  })
 
   const openEditor = (note: Note | null) => {
     setEditing(note)
@@ -65,12 +93,16 @@ export function NotesScreen({
   }
 
   useEffect(() => {
-    if (createRequest > 0) openEditor(null)
-  }, [createRequest])
+    if (createRequest > 0) {
+      openEditor(null)
+      onConsumeCreate()
+    }
+  }, [createRequest, onConsumeCreate])
 
   useEffect(() => {
     if (focusRecord?.kind === 'note') {
-      openEditor(focusRecord)
+      setSelectedId(focusRecord.id)
+      setCategoriesOpen(false)
       onConsumeFocus()
     }
   }, [focusRecord, onConsumeFocus])
@@ -83,6 +115,11 @@ export function NotesScreen({
     [records],
   )
 
+  const selected = useMemo(
+    () => notes.find((note) => note.id === selectedId) ?? null,
+    [notes, selectedId],
+  )
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
     return notes.filter((note) => {
@@ -92,13 +129,14 @@ export function NotesScreen({
     })
   }, [notes, query, category])
 
+  const searching = query.trim().length > 0
   const pinnedNotes = useMemo(
-    () => (category === 'All' && !query.trim() ? filtered.filter((n) => n.pinned) : []),
-    [filtered, query, category],
+    () => (!searching ? filtered.filter((n) => n.pinned) : []),
+    [filtered, searching],
   )
   const regularNotes = useMemo(
-    () => (category === 'All' && !query.trim() ? filtered.filter((n) => !n.pinned) : filtered),
-    [filtered, query, category],
+    () => (!searching ? filtered.filter((n) => !n.pinned) : filtered),
+    [filtered, searching],
   )
 
   const submit = async (e: FormEvent) => {
@@ -124,11 +162,26 @@ export function NotesScreen({
       await saveRecord(note)
       setEditorOpen(false)
       setForm(EMPTY_FORM)
+      setSelectedId(note.id)
+      setCategoriesOpen(false)
       notify(editing ? 'Note updated' : 'Note created', 'success')
     } catch {
       setFormError('Could not save note')
     } finally {
       setSaving(false)
+    }
+  }
+
+  const confirmDelete = async () => {
+    if (!deleteTarget) return
+    try {
+      await deleteVaultRecord(deleteTarget.id)
+      setDeleteTarget(null)
+      setEditorOpen(false)
+      if (selectedId === deleteTarget.id) setSelectedId(null)
+      notify('Note deleted', 'success')
+    } catch {
+      notify('Could not delete note', 'error')
     }
   }
 
@@ -141,274 +194,331 @@ export function NotesScreen({
     }
   }
 
-  const confirmDelete = async () => {
-    if (!deleteTarget) return
-    try {
-      await deleteVaultRecord(deleteTarget.id)
-      setDeleteTarget(null)
-      setEditorOpen(false)
-      notify('Note deleted', 'success')
-    } catch {
-      notify('Could not delete note', 'error')
-    }
+  const insertText = (text: string) => {
+    setForm((p) => ({ ...p, content: p.content ? `${p.content}\n${text}` : text }))
   }
 
-  const renderCard = (note: Note) => (
-    <article
-      key={note.id}
-      className={`note-card ${note.pinned ? 'note-card--pinned' : ''}`}
-    >
-      <div className="note-card-top">
-        <div className="note-card-badges">
-          <span className={`chip ${note.category === 'Important' || note.pinned ? 'chip--purple' : 'chip--subtle'}`}>
-            {note.category}
-          </span>
-          {note.pinned && <PinFilledIcon size={13} className="pin-inline" />}
-        </div>
-        <div className="note-card-actions">
-          <button
-            className={`icon-btn ${note.pinned ? 'icon-btn--accent' : ''}`}
-            type="button"
-            onClick={() => void togglePin(note)}
-            aria-label={note.pinned ? `Unpin ${note.title}` : `Pin ${note.title}`}
-          >
-            {note.pinned ? <PinFilledIcon size={16} /> : <PinIcon size={16} />}
-          </button>
-          <button
-            className="icon-btn"
-            type="button"
-            onClick={() => openEditor(note)}
-            aria-label={`Edit ${note.title}`}
-          >
-            <EditIcon size={16} />
-          </button>
-          <button
-            className="icon-btn icon-btn--subtle-danger"
-            type="button"
-            onClick={() => setDeleteTarget(note)}
-            aria-label={`Delete ${note.title}`}
-          >
-            <TrashIcon size={16} />
-          </button>
-        </div>
-      </div>
-      <button
-        type="button"
-        className="note-card-body"
-        onClick={() => openEditor(note)}
-      >
-        <h3>{note.title || 'Untitled note'}</h3>
-        {note.content && <p>{note.content}</p>}
-      </button>
-      <div className="note-card-foot">
-        <span>{formatShortDate(note.createdAt)}</span>
-      </div>
-    </article>
+  const deleteDialog = (
+    <ConfirmDialog
+      open={deleteTarget !== null}
+      title="Delete this note?"
+      message="This cannot be undone."
+      confirmLabel="Delete note"
+      danger
+      onConfirm={confirmDelete}
+      onCancel={() => setDeleteTarget(null)}
+    />
   )
 
-  return (
-    <div className="screen">
-      <Header
-        title="Notes"
-        subtitle={`${notes.length} ${notes.length === 1 ? 'note' : 'notes'} · encrypted locally`}
-        action={
-          <button
-            className="icon-btn icon-btn--primary"
-            type="button"
-            onClick={() => openEditor(null)}
-            aria-label="Create note"
-          >
-            <PlusIcon size={21} />
-          </button>
-        }
-      />
-
-      <div className="search-bar">
-        <SearchIcon size={18} />
-        <input
-          type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search notes…"
-          aria-label="Search notes"
-        />
-      </div>
-
-      <div className="chips-scroll" role="group" aria-label="Filter notes by category">
-        {(['All', ...NOTE_CATEGORIES] as const).map((cat) => (
-          <button
-            key={cat}
-            type="button"
-            className={`chip-chip ${category === cat ? 'chip-chip--active' : ''}`}
-            onClick={() => setCategory(cat)}
-            aria-pressed={category === cat}
-          >
-            {cat}
-          </button>
-        ))}
-      </div>
-
-      {filtered.length === 0 ? (
-        <EmptyState
-          icon={<NoteIcon size={30} />}
-          title={notes.length === 0 ? 'No notes yet' : 'No matching notes'}
-          description={
-            notes.length === 0
-              ? 'Keep important information, ideas, and personal details close at hand.'
-              : 'Try another search term or category.'
-          }
-          action={
-            notes.length === 0 ? (
-              <button className="btn btn--primary" type="button" onClick={() => openEditor(null)}>
-                <PlusIcon size={17} /> Create note
-              </button>
-            ) : undefined
-          }
-        />
-      ) : (
-        <>
-          {pinnedNotes.length > 0 && (
-            <section className="section">
-              <div className="section-head">
-                <h2 className="section-title"><PinFilledIcon size={15} className="pin-inline" /> Pinned</h2>
-              </div>
-              <div className="notes-grid">{pinnedNotes.map(renderCard)}</div>
-            </section>
-          )}
-          {regularNotes.length > 0 && (
-            <section className="section">
-              <div className="section-head">
-                <h2 className="section-title">All notes</h2>
-              </div>
-              <div className="notes-grid">{regularNotes.map(renderCard)}</div>
-            </section>
-          )}
-        </>
-      )}
-
-      <Sheet
-        open={editorOpen}
-        onClose={() => setEditorOpen(false)}
-        title={editing ? 'Edit note' : 'New note'}
-        subtitle="Only you can read this — encrypted on your device"
-        action={
-          <button
-            className="btn btn--primary btn--sm"
-            type="submit"
-            form="note-form"
-            disabled={saving}
-          >
-            {saving ? 'Saving…' : 'Save'}
-          </button>
-        }
-        size="large"
-        footer={
-          <div className="button-row">
-            {editing && (
-              <button
-                className="icon-btn icon-btn--danger"
-                type="button"
-                onClick={() => setDeleteTarget(editing)}
-                aria-label="Delete note"
-              >
-                <TrashIcon size={18} />
-              </button>
-            )}
-            <button
-              className="btn btn--secondary"
-              type="button"
-              onClick={() => setEditorOpen(false)}
-            >
+  if (editorOpen) {
+    return (
+      <div className="screen editor-screen" ref={screenRef}>
+        <Header
+          left={
+            <button className="tbtn" type="button" onClick={() => setEditorOpen(false)}>
               Cancel
             </button>
+          }
+          title={editing ? 'Edit note' : 'New note'}
+          right={
             <button
-              className="btn btn--primary"
+              className="tbtn strong"
               type="submit"
               form="note-form"
-              disabled={saving}
+              disabled={saving || (!form.title.trim() && !form.content.trim())}
             >
-              {saving ? 'Saving…' : editing ? 'Save changes' : 'Create note'}
+              {saving ? 'Saving…' : 'Save'}
             </button>
-          </div>
-        }
-      >
-        <form id="note-form" className="form" onSubmit={(e) => void submit(e)}>
-          <div className="field">
-            <label className="field-label" htmlFor="note-title">Title</label>
-            <input
-              id="note-title"
-              className="input input--title"
-              value={form.title}
-              onChange={(e) => setForm((p) => ({ ...p, title: e.target.value }))}
-              placeholder="Note title"
-              autoComplete="off"
-            />
-          </div>
-
-          <div className="field">
-            <label className="field-label" htmlFor="note-content">Content</label>
-            <textarea
-              id="note-content"
-              className="input textarea textarea--editor"
-              rows={9}
-              value={form.content}
-              onChange={(e) => setForm((p) => ({ ...p, content: e.target.value }))}
-              placeholder="Write anything you want to keep safe…"
-            />
-          </div>
-
-          <div className="field-row">
-            <div className="field">
-              <label className="field-label" htmlFor="note-category">Category</label>
-              <select
-                id="note-category"
-                className="input select"
-                value={form.category}
-                onChange={(e) =>
-                  setForm((p) => ({ ...p, category: e.target.value as NoteCategory }))
-                }
-              >
-                {NOTE_CATEGORIES.map((c) => (
-                  <option key={c} value={c}>{c}</option>
-                ))}
-              </select>
-            </div>
-            <div className="field">
-              <span className="field-label">Pin note</span>
+          }
+        />
+        <form id="note-form" className="scroll editor" onSubmit={(e) => void submit(e)}>
+          <input
+            className="editor-title"
+            value={form.title}
+            onChange={(e) => setForm((p) => ({ ...p, title: e.target.value }))}
+            placeholder="Title"
+            aria-label="Title"
+          />
+          <div className="chips" role="group" aria-label="Note category">
+            {NOTE_CATEGORIES.map((c) => (
               <button
+                key={c}
+                className="chip"
                 type="button"
-                className={`pin-toggle ${form.pinned ? 'pin-toggle--active' : ''}`}
-                onClick={() => setForm((p) => ({ ...p, pinned: !p.pinned }))}
-                aria-pressed={form.pinned}
+                onClick={() => setForm((p) => ({ ...p, category: c }))}
+                aria-pressed={form.category === c}
               >
-                {form.pinned ? <PinFilledIcon size={17} /> : <PinIcon size={17} />}
-                {form.pinned ? 'Pinned' : 'Pin to top'}
+                {c}
               </button>
-            </div>
+            ))}
           </div>
-
+          <textarea
+            className="editor-body"
+            value={form.content}
+            onChange={(e) => setForm((p) => ({ ...p, content: e.target.value }))}
+            placeholder="Start writing…"
+            aria-label="Note content"
+          />
+          {formError && (
+            <div className="err" role="alert">
+              <CircleAlertIcon size={16} />
+              <span>{formError}</span>
+            </div>
+          )}
           {editing && (
-            <p className="meta-dates">
-              Created {formatDateTime(editing.createdAt)} · Modified {formatDateTime(editing.updatedAt)}
+            <p className="cap" style={{ marginTop: 12, marginLeft: 4 }}>
+              Created {formatDateTime(editing.createdAt)} · Edited {formatDateTime(editing.updatedAt)}
             </p>
           )}
-          {formError && <p className="form-error" role="alert">{formError}</p>}
         </form>
-      </Sheet>
+        <div className="toolbar" style={{ paddingBottom: 'calc(var(--safe-bottom) + 4px)' }}>
+          <button className="ibtn" type="button" onClick={() => insertText('• ')} aria-label="Insert bullet">
+            <ListIcon size={20} />
+          </button>
+          <button className="ibtn" type="button" onClick={() => insertText('☐ ')} aria-label="Insert checklist line">
+            <SquareCheckIcon size={20} />
+          </button>
+          <button
+            className={`ibtn${form.pinned ? ' solid' : ''}`}
+            type="button"
+            onClick={() => setForm((p) => ({ ...p, pinned: !p.pinned }))}
+            aria-label={form.pinned ? 'Unpin' : 'Pin'}
+          >
+            {form.pinned ? <PinFilledIcon size={20} /> : <PinIcon size={20} />}
+          </button>
+          {editing && (
+            <button
+              className="ibtn"
+              type="button"
+              onClick={() => setDeleteTarget(editing)}
+              aria-label="Delete note"
+            >
+              <TrashIcon size={20} />
+            </button>
+          )}
+          <span className="grow cap">{form.content.length} characters</span>
+        </div>
+        {deleteDialog}
+      </div>
+    )
+  }
 
-      <ConfirmDialog
-        open={deleteTarget !== null}
-        title="Delete note?"
-        message={
-          deleteTarget
-            ? `“${deleteTarget.title || 'Untitled note'}” will be permanently deleted from your vault.`
-            : ''
+  if (categoriesOpen) {
+    return (
+      <div className="screen" ref={screenRef}>
+        <Header left={<NavBack label="Notes" onClick={() => setCategoriesOpen(false)} />} />
+        <main className="scroll">
+          <h1 className="lt" style={{ marginBottom: 16 }}>Categories</h1>
+          <div className="group icons">
+            {(['All', ...NOTE_CATEGORIES] as const).map((c) => (
+              <button
+                key={c}
+                className="li"
+                type="button"
+                onClick={() => {
+                  setCategory(c)
+                  setQuery('')
+                  setSelectedId(null)
+                  setCategoriesOpen(false)
+                }}
+              >
+                <span className="glyph">
+                  {c === 'Personal' ? (
+                    <UserRoundIcon size={17} />
+                  ) : c === 'Work' ? (
+                    <BriefcaseIcon size={17} />
+                  ) : c === 'Education' ? (
+                    <ListIcon size={17} />
+                  ) : c === 'Ideas' ? (
+                    <LightbulbIcon size={17} />
+                  ) : c === 'Important' ? (
+                    <FlagIcon size={17} />
+                  ) : (
+                    <NoteIcon size={17} />
+                  )}
+                </span>
+                <span className="grow">{c === 'All' ? 'All notes' : c}</span>
+                <span className="val">
+                  {c === 'All' ? notes.length : notes.filter((n) => n.category === c).length}
+                </span>
+              </button>
+            ))}
+          </div>
+        </main>
+      </div>
+    )
+  }
+
+  if (selected) {
+    return (
+      <div className="screen" ref={screenRef}>
+        <Header
+          left={<NavBack label="Notes" onClick={() => setSelectedId(null)} />}
+          right={
+            <>
+              <button
+                className={`ibtn${selected.pinned ? ' solid' : ''}`}
+                type="button"
+                onClick={() => void togglePin(selected)}
+                aria-label={selected.pinned ? 'Unpin note' : 'Pin note'}
+              >
+                {selected.pinned ? <PinFilledIcon size={20} /> : <PinIcon size={20} />}
+              </button>
+              <button className="tbtn" type="button" onClick={() => openEditor(selected)}>
+                Edit
+              </button>
+            </>
+          }
+        />
+        <main className="scroll">
+          <h1 className="lt" style={{ overflowWrap: 'anywhere' }}>{selected.title}</h1>
+          <div className="row" style={{ marginTop: 8, flexWrap: 'wrap', gap: 8 }}>
+            <span className="badge acc">{selected.category}</span>
+            {selected.pinned && (
+              <span className="badge acc">
+                <PinIcon size={12} />
+                Pinned
+              </span>
+            )}
+          </div>
+          <p className="cap" style={{ marginTop: 8 }}>
+            Created {formatShortDate(selected.createdAt)} · Edited {formatShortDate(selected.updatedAt)}
+          </p>
+          <div className="doc">{selected.content}</div>
+          <div className="group" style={{ marginTop: 32 }}>
+            <button
+              className="li danger"
+              type="button"
+              onClick={() => setDeleteTarget(selected)}
+            >
+              <TrashIcon size={20} />
+              <span className="grow">Delete note</span>
+            </button>
+          </div>
+        </main>
+        {deleteDialog}
+      </div>
+    )
+  }
+
+  return (
+    <div className="screen" ref={screenRef}>
+      <Header
+        right={
+          <button
+            className="ibtn"
+            type="button"
+            onClick={() => setCategoriesOpen(true)}
+            aria-label="Note categories"
+          >
+            <FolderIcon size={20} />
+          </button>
         }
-        confirmLabel="Delete"
-        danger
-        onConfirm={confirmDelete}
-        onCancel={() => setDeleteTarget(null)}
       />
+      <main className="scroll has-fab">
+        <h1 className="lt" style={{ marginBottom: 12 }}>Notes</h1>
+        <div className="search">
+          <SearchIcon size={20} />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search notes"
+            aria-label="Search notes"
+          />
+          {query && (
+            <button className="ibtn" type="button" onClick={() => setQuery('')} aria-label="Clear search">
+              <XIcon size={20} />
+            </button>
+          )}
+        </div>
+        <div className="chips" role="group" aria-label="Filter notes by category">
+          {(['All', ...NOTE_CATEGORIES] as const).map((cat) => (
+            <button
+              key={cat}
+              className="chip"
+              type="button"
+              onClick={() => setCategory(cat)}
+              aria-pressed={category === cat}
+            >
+              {cat}
+            </button>
+          ))}
+        </div>
+
+        {filtered.length === 0 ? (
+          notes.length === 0 ? (
+            <EmptyState
+              icon={<NoteIcon size={32} />}
+              title="No notes yet"
+              description="Write down something worth keeping."
+              action={
+                <button className="btn btn--primary" type="button" onClick={() => openEditor(null)}>
+                  <SquarePenIcon size={20} /> New note
+                </button>
+              }
+            />
+          ) : (
+            <EmptyState
+              icon={<SearchXIcon size={32} />}
+              title="No results"
+              description="No notes match your search or category."
+              action={
+                <button
+                  className="btn btn--secondary"
+                  type="button"
+                  onClick={() => {
+                    setQuery('')
+                    setCategory('All')
+                  }}
+                >
+                  Clear search and filter
+                </button>
+              }
+            />
+          )
+        ) : searching ? (
+          <>
+            <div className="label">
+              {filtered.length} {filtered.length === 1 ? 'result' : 'results'}
+            </div>
+            <div className="stack">
+              {filtered.map((note) => (
+                <NoteCard key={note.id} note={note} onOpen={() => setSelectedId(note.id)} />
+              ))}
+            </div>
+          </>
+        ) : (
+          <>
+            {pinnedNotes.length > 0 && (
+              <>
+                <h3 className="sec">Pinned</h3>
+                <div className="stack">
+                  {pinnedNotes.map((note) => (
+                    <NoteCard key={note.id} note={note} onOpen={() => setSelectedId(note.id)} />
+                  ))}
+                </div>
+              </>
+            )}
+            {regularNotes.length > 0 && (
+              <>
+                <h3 className="sec">All notes</h3>
+                <div className="stack">
+                  {regularNotes.map((note) => (
+                    <NoteCard key={note.id} note={note} onOpen={() => setSelectedId(note.id)} />
+                  ))}
+                </div>
+              </>
+            )}
+          </>
+        )}
+      </main>
+
+      <button className="fab" type="button" onClick={() => openEditor(null)} aria-label="New note">
+        <PlusIcon size={28} />
+      </button>
+
+      {deleteDialog}
     </div>
   )
 }

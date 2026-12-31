@@ -1,20 +1,28 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { useVault } from '../context/VaultContext'
-import { formatFullDate, greeting, dueDateLabel } from '../lib/format'
+import { useToast } from '../context/ToastContext'
+import { copyToClipboard } from '../lib/clipboard'
+import { greeting } from '../lib/format'
+import { estimatePasswordStrength } from '../lib/generator'
 import type { Note, PasswordEntry, TabId, Task, VaultRecord } from '../types'
+import { Sheet } from '../components/Sheet'
+import { PasswordGenerator } from '../components/PasswordGenerator'
+import { EmptyState } from '../components/EmptyState'
 import {
   BrandEyeIcon,
-  CheckIcon,
   ChevronRightIcon,
-  NoteIcon,
+  ListPlusIcon,
   PlusIcon,
   SettingsIcon,
-  ShieldIcon,
-  TasksIcon,
+  ShieldAlertIcon,
+  ShieldCheckIcon,
+  SparkleIcon,
+  SquarePenIcon,
+  VaultIcon,
+  WandSparklesIcon,
 } from '../components/Icons'
-import { SectionHeading } from '../components/ui'
-import { ServiceIcon } from '../components/ServiceIcon'
-import { HomeBackdrop } from '../components/HomeBackdrop'
+import { AccountRow, NoteCard, TaskRow } from '../components/Rows'
+import { useCountUp, useScreenMotion } from '../components/motion'
 
 interface HomeScreenProps {
   onNavigate: (tab: TabId) => void
@@ -24,13 +32,13 @@ interface HomeScreenProps {
   onAddTask: () => void
 }
 
-interface ActivityItem {
-  record: VaultRecord
-  timestamp: number
-  title: string
-  subtitle: string
-  kindLabel: string
-}
+const DATE_LABEL = new Intl.DateTimeFormat('en-GB', {
+  weekday: 'long',
+  month: 'long',
+  day: 'numeric',
+})
+  .format(new Date())
+  .replace(' ', ', ')
 
 export function HomeScreen({
   onNavigate,
@@ -39,174 +47,209 @@ export function HomeScreen({
   onAddNote,
   onAddTask,
 }: HomeScreenProps) {
-  const { records } = useVault()
+  const { records, saveRecord, clipboardAutoClear } = useVault()
+  const { notify } = useToast()
+  const [generatorOpen, setGeneratorOpen] = useState(false)
+  const screenRef = useScreenMotion({ route: 'home', depth: 0 })
 
-  const { passwords, notes, tasks, activity } = useMemo(() => {
+  const { passwords, notes, tasks, pending, upcoming, pinned, recent } = useMemo(() => {
     const passwords = records.filter((r): r is PasswordEntry => r.kind === 'password')
     const notes = records.filter((r): r is Note => r.kind === 'note')
     const tasks = records.filter((r): r is Task => r.kind === 'task')
-
-    const items: ActivityItem[] = [
-      ...passwords.map((entry) => ({
-        record: entry,
-        timestamp: entry.updatedAt,
-        title: entry.name,
-        subtitle: entry.username || entry.email || entry.category,
-        kindLabel: 'Password',
-      })),
-      ...notes.map((note) => ({
-        record: note,
-        timestamp: note.updatedAt,
-        title: note.title || 'Untitled note',
-        subtitle: note.content.replace(/\s+/g, ' ').slice(0, 70) || note.category,
-        kindLabel: 'Note',
-      })),
-      ...tasks.map((task) => ({
-        record: task,
-        timestamp: task.updatedAt,
-        title: task.title,
-        subtitle: dueDateLabel(task.dueDate).label || (task.completed ? 'Completed' : 'Task'),
-        kindLabel: 'Task',
-      })),
-    ].sort((a, b) => b.timestamp - a.timestamp)
-
-    return {
-      passwords,
-      notes,
-      tasks,
-      activity: items.slice(0, 5),
-    }
+    const pending = tasks.filter((t) => !t.completed)
+    const upcoming = [...pending]
+      .sort((a, b) => (a.dueDate || '9999').localeCompare(b.dueDate || '9999'))
+      .slice(0, 3)
+    const pinned = notes.filter((n) => n.pinned).slice(0, 2)
+    const recent = [...passwords].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 3)
+    return { passwords, notes, tasks, pending, upcoming, pinned, recent }
   }, [records])
 
+  const weak = passwords.filter((p) => estimatePasswordStrength(p.password).score < 3).length
+  const blank = !passwords.length && !notes.length && !tasks.length
+  const passwordCount = useCountUp(passwords.length)
+  const noteCount = useCountUp(notes.length)
+  const pendingCount = useCountUp(pending.length)
+
+  const toggleTask = async (task: Task) => {
+    await saveRecord({ ...task, completed: !task.completed, updatedAt: Date.now() })
+  }
+
+  const copyPassword = async (entry: PasswordEntry) => {
+    const result = await copyToClipboard(entry.password, clipboardAutoClear)
+    if (result.ok) {
+      notify(
+        result.clearScheduled
+          ? 'Password copied · clipboard clears automatically in 20s (not guaranteed on iOS)'
+          : 'Password copied to clipboard',
+        'success',
+      )
+    } else {
+      notify('Could not access clipboard', 'error')
+    }
+  }
+
   return (
-    <div className="screen screen--home">
-      <HomeBackdrop />
-      <header className="home-hero">
-        <div className="home-topbar">
-          <div className="home-logo">
-            <span className="home-logo-mark" aria-hidden="true">
-              <BrandEyeIcon size={20} strokeWidth={2} />
-            </span>
-            <span className="home-logo-text">MyEyes</span>
+    <div className="screen" ref={screenRef}>
+      <main className="scroll">
+        <div className="large-head" style={{ paddingBottom: 4 }}>
+          <div className="brand">
+            <BrandEyeIcon size={48} />
+            MyEyes
           </div>
           <button
-            className="icon-btn icon-btn--tinted"
+            className="ibtn filled"
             type="button"
             onClick={() => onNavigate('settings')}
-            aria-label="Settings"
+            aria-label="Profile and settings"
           >
-            <SettingsIcon size={19} />
+            <SettingsIcon size={20} />
           </button>
         </div>
-
-        <p className="home-greeting">{greeting()} · {formatFullDate()}</p>
-        <h1 className="home-heading">
+        <p className="greet">
+          {greeting()} <span aria-hidden="true">👋</span>
+        </p>
+        <h1 className="hero">
           Your space,
           <br />
           in focus.
         </h1>
+        <p className="cap">{DATE_LABEL}</p>
 
-        <div className="stats-grid" role="group" aria-label="Vault summary">
-          <button className="stat-card" type="button" onClick={() => onNavigate('passwords')}>
-            <span className="stat-icon"><ShieldIcon size={17} /></span>
-            <span className="stat-value">{passwords.length}</span>
-            <span className="stat-label">Passwords</span>
-          </button>
-          <button className="stat-card" type="button" onClick={() => onNavigate('notes')}>
-            <span className="stat-icon"><NoteIcon size={17} /></span>
-            <span className="stat-value">{notes.length}</span>
-            <span className="stat-label">Notes</span>
-          </button>
-          <button className="stat-card" type="button" onClick={() => onNavigate('tasks')}>
-            <span className="stat-icon"><TasksIcon size={17} /></span>
-            <span className="stat-value">{tasks.length}</span>
-            <span className="stat-label">Tasks</span>
-          </button>
-        </div>
-      </header>
-
-      <section className="section">
-        <SectionHeading title="Quick Access" />
-        <div className="quick-actions">
-          <button className="quick-action" type="button" onClick={onAddPassword}>
-            <span className="quick-action-icon"><PlusIcon size={20} /></span>
-            <span className="quick-action-meta">
-              <span className="quick-action-title">Add Password</span>
-              <span className="quick-action-sub">Save a new account</span>
-            </span>
-            <ChevronRightIcon size={17} className="chevron" />
-          </button>
-          <button className="quick-action" type="button" onClick={onAddNote}>
-            <span className="quick-action-icon"><NoteIcon size={19} /></span>
-            <span className="quick-action-meta">
-              <span className="quick-action-title">New Note</span>
-              <span className="quick-action-sub">Write something private</span>
-            </span>
-            <ChevronRightIcon size={17} className="chevron" />
-          </button>
-          <button className="quick-action" type="button" onClick={onAddTask}>
-            <span className="quick-action-icon"><TasksIcon size={19} /></span>
-            <span className="quick-action-meta">
-              <span className="quick-action-title">Add Task</span>
-              <span className="quick-action-sub">Plan what’s next</span>
-            </span>
-            <ChevronRightIcon size={17} className="chevron" />
-          </button>
-        </div>
-      </section>
-
-      <section className="section">
-        <SectionHeading
-          title="Recent Activity"
-          action={
-            activity.length > 0 ? (
-              <button className="link-btn" type="button" onClick={() => onNavigate('passwords')}>
-                View vault <ChevronRightIcon size={15} />
+        {blank ? (
+          <EmptyState
+            icon={<SparkleIcon size={32} />}
+            title="Your space is ready"
+            description="Add a password, note or task to begin."
+            action={
+              <button className="btn btn--primary" type="button" onClick={onAddPassword}>
+                <PlusIcon size={20} />
+                Add first password
               </button>
-            ) : undefined
-          }
-        />
-        {activity.length === 0 ? (
-          <div className="mini-empty">
-            <ShieldIcon size={18} />
-            <span>Your recent passwords, notes, and tasks will appear here.</span>
-          </div>
+            }
+          />
         ) : (
-          <div className="card-list">
-            {activity.map((item) => {
-              const { record } = item
-              return (
-                <button
-                  key={record.id}
-                  type="button"
-                  className="list-row"
-                  onClick={() => onOpenRecord(record)}
-                >
-                  {record.kind === 'password' ? (
-                    <ServiceIcon name={record.name} hint={record.url} size={42} />
-                  ) : (
-                    <span className="activity-icon activity-icon--purple">
-                      {record.kind === 'note' ? (
-                        <NoteIcon size={18} />
-                      ) : record.kind === 'task' && record.completed ? (
-                        <CheckIcon size={18} />
-                      ) : (
-                        <TasksIcon size={18} />
-                      )}
-                    </span>
-                  )}
-                  <span className="list-row-main">
-                    <span className="list-row-title">{item.title}</span>
-                    <span className="list-row-sub">{item.subtitle}</span>
-                  </span>
-                  <span className="chip chip--subtle">{item.kindLabel}</span>
-                  <ChevronRightIcon size={16} className="chevron" />
-                </button>
-              )
-            })}
-          </div>
+          <>
+            <button className="status" type="button" onClick={() => onNavigate('passwords')}>
+              <span className={weak ? 'warn' : 'ok'}>
+                {weak ? <ShieldAlertIcon size={24} /> : <ShieldCheckIcon size={24} />}
+              </span>
+              <span className="grow" style={{ display: 'block' }}>
+                <span style={{ display: 'block', fontWeight: 600 }}>
+                  {weak
+                    ? `${weak} weak password${weak > 1 ? 's' : ''}`
+                    : 'No weak passwords'}
+                </span>
+                <span className="cap">
+                  {weak ? 'Review and replace' : 'All saved passwords pass the check'}
+                </span>
+              </span>
+              <ChevronRightIcon size={20} className="muted" />
+            </button>
+
+            <div className="group stats" role="group" aria-label="Vault summary">
+              <button type="button" onClick={() => onNavigate('passwords')}>
+                <b>{passwordCount}</b>
+                <span className="cap">Passwords</span>
+              </button>
+              <button type="button" onClick={() => onNavigate('notes')}>
+                <b>{noteCount}</b>
+                <span className="cap">Notes</span>
+              </button>
+              <button type="button" onClick={() => onNavigate('tasks')}>
+                <b>{pendingCount}</b>
+                <span className="cap">Pending</span>
+              </button>
+            </div>
+
+            <div className="quick">
+              <button
+                className="tile"
+                type="button"
+                onClick={onAddPassword}
+                aria-label="New Password"
+              >
+                <VaultIcon size={24} />
+                Password
+              </button>
+              <button className="tile" type="button" onClick={onAddNote} aria-label="New Note">
+                <SquarePenIcon size={24} />
+                Note
+              </button>
+              <button className="tile" type="button" onClick={onAddTask} aria-label="New Task">
+                <ListPlusIcon size={24} />
+                Task
+              </button>
+              <button
+                className="tile"
+                type="button"
+                onClick={() => setGeneratorOpen(true)}
+                aria-label="Generate password"
+              >
+                <WandSparklesIcon size={24} />
+                Generate
+              </button>
+            </div>
+
+            <h3 className="sec">
+              Upcoming
+              <button className="tbtn" type="button" onClick={() => onNavigate('tasks')}>
+                See all
+              </button>
+            </h3>
+            <div className="group">
+              {upcoming.length ? (
+                upcoming.map((task) => (
+                  <TaskRow
+                    key={task.id}
+                    task={task}
+                    onToggle={() => toggleTask(task)}
+                    onOpen={() => onOpenRecord(task)}
+                  />
+                ))
+              ) : (
+                <div className="li sub">Nothing pending.</div>
+              )}
+            </div>
+
+            {pinned.length > 0 && (
+              <>
+                <h3 className="sec">
+                  Pinned notes
+                  <button className="tbtn" type="button" onClick={() => onNavigate('notes')}>
+                    See all
+                  </button>
+                </h3>
+                <div className="cards2">
+                  {pinned.map((note) => (
+                    <NoteCard key={note.id} note={note} onOpen={() => onOpenRecord(note)} />
+                  ))}
+                </div>
+              </>
+            )}
+
+            {recent.length > 0 && (
+              <>
+                <h3 className="sec">Recently opened</h3>
+                <div className="group">
+                  {recent.map((entry) => (
+                    <AccountRow
+                      key={entry.id}
+                      entry={entry}
+                      onOpen={() => onOpenRecord(entry)}
+                      onCopy={() => void copyPassword(entry)}
+                    />
+                  ))}
+                </div>
+              </>
+            )}
+          </>
         )}
-      </section>
+      </main>
+
+      <Sheet open={generatorOpen} onClose={() => setGeneratorOpen(false)} title="Generator">
+        <PasswordGenerator />
+      </Sheet>
     </div>
   )
 }

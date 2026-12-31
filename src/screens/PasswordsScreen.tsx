@@ -2,13 +2,9 @@ import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 're
 import { useVault } from '../context/VaultContext'
 import { useToast } from '../context/ToastContext'
 import { copyToClipboard } from '../lib/clipboard'
-import {
-  createId,
-  displayUrl,
-  formatDateTime,
-  formatShortDate,
-  safeExternalUrl,
-} from '../lib/format'
+import { createId, displayUrl, formatDateTime, formatShortDate, safeExternalUrl } from '../lib/format'
+import { estimatePasswordStrength } from '../lib/generator'
+import { SOCIAL_SERVICES } from '../lib/social'
 import {
   PASSWORD_CATEGORIES,
   type PasswordCategory,
@@ -22,31 +18,34 @@ import { EmptyState } from '../components/EmptyState'
 import { PasswordGenerator } from '../components/PasswordGenerator'
 import { CategoryIcon } from '../components/CategoryIcon'
 import { ServiceIcon } from '../components/ServiceIcon'
-import { SOCIAL_SERVICES } from '../lib/social'
 import {
-  Button,
-  CategoryChips,
-  SearchBar,
-  SectionHeading,
-} from '../components/ui'
+  AccountRow,
+  AccountTile,
+  CopyButton,
+  NavBack,
+  StrengthMeter,
+} from '../components/Rows'
+import { useScreenMotion } from '../components/motion'
 import {
-  ArrowLeftIcon,
-  ChevronRightIcon,
-  CopyIcon,
-  EditIcon,
+  CircleAlertIcon,
   ExternalLinkIcon,
   EyeIcon,
   EyeOffIcon,
+  LockIcon,
   PlusIcon,
+  SearchIcon,
+  SearchXIcon,
   ShieldIcon,
-  SparkleIcon,
   TrashIcon,
+  WandSparklesIcon,
+  XIcon,
 } from '../components/Icons'
 
 interface PasswordsScreenProps {
   createRequest: number
   focusRecord: VaultRecord | null
   onConsumeFocus: () => void
+  onConsumeCreate: () => void
 }
 
 interface FormState {
@@ -69,21 +68,19 @@ const EMPTY_FORM: FormState = {
   notes: '',
 }
 
-const CATEGORY_FILTERS = ['All', ...PASSWORD_CATEGORIES] as const
-
-const CATEGORY_ICONS = Object.fromEntries(
-  CATEGORY_FILTERS.map((c) => [c, <CategoryIcon key={c} category={c} size={19} />]),
-) as Partial<Record<'All' | PasswordCategory, ReactNode>>
+const SOCIAL: PasswordCategory[] = ['Social Media']
+const OTHER_CATEGORIES = PASSWORD_CATEGORIES.filter((c) => c !== 'Social Media')
 
 export function PasswordsScreen({
   createRequest,
   focusRecord,
   onConsumeFocus,
+  onConsumeCreate,
 }: PasswordsScreenProps) {
-  const { records, saveRecord, deleteVaultRecord, clipboardAutoClear } = useVault()
+  const { records, saveRecord, deleteVaultRecord, clipboardAutoClear, lock } = useVault()
   const { notify } = useToast()
   const [query, setQuery] = useState('')
-  const [category, setCategory] = useState<'All' | PasswordCategory>('All')
+  const [category, setCategory] = useState<'All' | 'Weak' | PasswordCategory>('All')
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [revealed, setRevealed] = useState<Set<string>>(() => new Set())
   const [editing, setEditing] = useState<PasswordEntry | null>(null)
@@ -92,6 +89,7 @@ export function PasswordsScreen({
   const [formError, setFormError] = useState('')
   const [saving, setSaving] = useState(false)
   const [showGenerator, setShowGenerator] = useState(false)
+  const [formReveal, setFormReveal] = useState(false)
   const [generatorSheet, setGeneratorSheet] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<PasswordEntry | null>(null)
 
@@ -111,20 +109,22 @@ export function PasswordsScreen({
           }
         : {
             ...EMPTY_FORM,
-            category: category === 'All' ? 'Other' : category,
+            category: category === 'All' || category === 'Weak' ? 'Other' : category,
             ...prefill,
           },
     )
     setFormError('')
     setShowGenerator(false)
+    setFormReveal(false)
   }
 
   useEffect(() => {
     if (createRequest > 0) {
       setSelectedId(null)
       openEditor(null)
+      onConsumeCreate()
     }
-  }, [createRequest])
+  }, [createRequest, onConsumeCreate])
 
   useEffect(() => {
     if (focusRecord?.kind === 'password') {
@@ -150,11 +150,26 @@ export function PasswordsScreen({
     () => entries.find((e) => e.id === selectedId) ?? null,
     [entries, selectedId],
   )
+  const screenRef = useScreenMotion({
+    route: editorOpen
+      ? 'vault:form'
+      : selected
+        ? `vault:account:${selected.id}`
+        : 'vault:list',
+    depth: editorOpen ? 2 : selected ? 1 : 0,
+    filter: editorOpen || selected ? '' : category,
+  })
+
+  const availableCategories = useMemo(() => {
+    const used = new Set(entries.map((e) => e.category))
+    return ['All', ...PASSWORD_CATEGORIES.filter((c) => used.has(c)), 'Weak'] as Array<'All' | 'Weak' | PasswordCategory>
+  }, [entries])
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
     return entries.filter((entry) => {
-      if (category !== 'All' && entry.category !== category) return false
+      if (category === 'Weak' && estimatePasswordStrength(entry.password).score >= 3) return false
+      if (category !== 'All' && category !== 'Weak' && entry.category !== category) return false
       if (!q) return true
       return [entry.name, entry.url, entry.username, entry.email, entry.category, entry.notes]
         .join(' ')
@@ -206,7 +221,7 @@ export function PasswordsScreen({
     openEditor(null, {
       name: service.name,
       url: service.url,
-      category: 'Social Media',
+      category: 'Social Media' as PasswordCategory,
     })
   }
 
@@ -269,468 +284,465 @@ export function PasswordsScreen({
     }
   }
 
-  const editorSheet = (
-    <Sheet
-      open={editorOpen}
-      onClose={() => setEditorOpen(false)}
-      title={editing ? 'Edit account' : 'Add password'}
-      subtitle="Encrypted with AES-256-GCM before saving"
-      action={
-        <button
-          className="btn btn--primary btn--sm"
-          type="submit"
-          form="password-form"
-          disabled={saving}
-        >
-          {saving ? 'Saving…' : 'Save'}
-        </button>
-      }
-      size="large"
-      footer={
-        <div className="button-row">
-          {editing && (
-            <button
-              className="icon-btn icon-btn--danger"
-              type="button"
-              onClick={() => setDeleteTarget(editing)}
-              aria-label="Delete account"
-            >
-              <TrashIcon size={18} />
-            </button>
-          )}
-          <Button variant="secondary" onClick={() => setEditorOpen(false)}>Cancel</Button>
-          <Button type="submit" form="password-form" disabled={saving}>
-            {saving ? 'Saving…' : editing ? 'Save changes' : 'Save account'}
-          </Button>
-        </div>
-      }
-    >
-      <form id="password-form" className="form" onSubmit={(e) => void submit(e)}>
-        <div className="field">
-          <label className="field-label" htmlFor="pwd-name">Website / App name *</label>
-          <input
-            id="pwd-name"
-            className="input"
-            value={form.name}
-            onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))}
-            placeholder="e.g. GitHub, Bank of America"
-            required
-            autoComplete="off"
-          />
-        </div>
-
-        <div className="field">
-          <label className="field-label" htmlFor="pwd-url">Website URL</label>
-          <input
-            id="pwd-url"
-            className="input"
-            type="url"
-            value={form.url}
-            onChange={(e) => setForm((p) => ({ ...p, url: e.target.value }))}
-            placeholder="https://example.com"
-            autoComplete="off"
-            inputMode="url"
-          />
-        </div>
-
-        <div className="field-row">
-          <div className="field">
-            <label className="field-label" htmlFor="pwd-username">Username</label>
-            <input
-              id="pwd-username"
-              className="input"
-              value={form.username}
-              onChange={(e) => setForm((p) => ({ ...p, username: e.target.value }))}
-              placeholder="username"
-              autoComplete="off"
-            />
-          </div>
-          <div className="field">
-            <label className="field-label" htmlFor="pwd-email">Email</label>
-            <input
-              id="pwd-email"
-              className="input"
-              type="email"
-              value={form.email}
-              onChange={(e) => setForm((p) => ({ ...p, email: e.target.value }))}
-              placeholder="you@example.com"
-              autoComplete="off"
-              inputMode="email"
-            />
-          </div>
-        </div>
-
-        <div className="field">
-          <div className="field-label-row">
-            <label className="field-label" htmlFor="pwd-password">Password *</label>
-            <button
-              className="link-btn"
-              type="button"
-              onClick={() => setShowGenerator((v) => !v)}
-            >
-              <SparkleIcon size={14} /> {showGenerator ? 'Hide generator' : 'Generate'}
-            </button>
-          </div>
-          <div className="input-wrap">
-            <input
-              id="pwd-password"
-              className="input input--with-action input--mono"
-              type={showGenerator ? 'text' : 'password'}
-              value={form.password}
-              onChange={(e) => setForm((p) => ({ ...p, password: e.target.value }))}
-              placeholder="Enter or generate a strong password"
-              required
-              autoComplete="new-password"
-            />
-            <button
-              className="input-action"
-              type="button"
-              onClick={() => void copyValue(form.password, 'Password')}
-              aria-label="Copy password"
-              disabled={!form.password}
-            >
-              <CopyIcon size={17} />
-            </button>
-          </div>
-        </div>
-
-        {showGenerator && (
-          <div className="generator-box">
-            <PasswordGenerator onUse={(pwd) => setForm((p) => ({ ...p, password: pwd }))} />
-          </div>
-        )}
-
-        <div className="field">
-          <label className="field-label" htmlFor="pwd-category">Category</label>
-          <select
-            id="pwd-category"
-            className="input select"
-            value={form.category}
-            onChange={(e) =>
-              setForm((p) => ({ ...p, category: e.target.value as PasswordCategory }))
-            }
-          >
-            {PASSWORD_CATEGORIES.map((c) => (
-              <option key={c} value={c}>{c}</option>
-            ))}
-          </select>
-        </div>
-
-        <div className="field">
-          <label className="field-label" htmlFor="pwd-notes">Notes (optional)</label>
-          <textarea
-            id="pwd-notes"
-            className="input textarea"
-            rows={3}
-            value={form.notes}
-            onChange={(e) => setForm((p) => ({ ...p, notes: e.target.value }))}
-            placeholder="Recovery codes, security questions, hints…"
-          />
-        </div>
-
-        {editing && (
-          <p className="meta-dates">
-            Created {formatDateTime(editing.createdAt)} · Modified {formatDateTime(editing.updatedAt)}
-          </p>
-        )}
-        {formError && <p className="form-error" role="alert">{formError}</p>}
-      </form>
-    </Sheet>
-  )
-
   const deleteDialog = (
     <ConfirmDialog
       open={deleteTarget !== null}
-      title="Delete account?"
-      message={
-        deleteTarget
-          ? `“${deleteTarget.name}” will be permanently removed from your local vault. This cannot be undone.`
-          : ''
-      }
-      confirmLabel="Delete"
+      title="Delete this account?"
+      message="This cannot be undone."
+      confirmLabel="Delete account"
       danger
       onConfirm={confirmDelete}
       onCancel={() => setDeleteTarget(null)}
     />
   )
 
+  const editorSheet = editorOpen && (
+    <div className="screen editor-screen" ref={screenRef}>
+      <Header
+        left={
+          <button className="tbtn" type="button" onClick={() => setEditorOpen(false)}>
+            Cancel
+          </button>
+        }
+        title={editing ? 'Edit password' : 'New password'}
+        right={
+          <button
+            className="tbtn strong"
+            type="submit"
+            form="password-form"
+            disabled={saving}
+          >
+            {saving ? 'Saving…' : 'Save'}
+          </button>
+        }
+      />
+      <main className="scroll">
+        {formError && (
+          <div className="banner bad-c" role="alert">
+            <CircleAlertIcon size={20} />
+            <span>{formError}</span>
+          </div>
+        )}
+        <form id="password-form" className="form" onSubmit={(e) => void submit(e)}>
+          <div className="field">
+            <label htmlFor="pwd-name">Website name</label>
+            <div className="input">
+              <input
+                id="pwd-name"
+                value={form.name}
+                onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))}
+                placeholder="e.g. Aurora Mail"
+                required
+                autoComplete="off"
+              />
+            </div>
+          </div>
+
+          <div className="field">
+            <label htmlFor="pwd-url">Website URL</label>
+            <div className="input">
+              <input
+                id="pwd-url"
+                type="url"
+                value={form.url}
+                onChange={(e) => setForm((p) => ({ ...p, url: e.target.value }))}
+                placeholder="example.com"
+                autoComplete="off"
+                inputMode="url"
+              />
+            </div>
+          </div>
+
+          <div className="field">
+            <label htmlFor="pwd-username">Username</label>
+            <div className="input">
+              <input
+                id="pwd-username"
+                value={form.username}
+                onChange={(e) => setForm((p) => ({ ...p, username: e.target.value }))}
+                placeholder="Username"
+                autoComplete="off"
+              />
+            </div>
+          </div>
+
+          <div className="field">
+            <label htmlFor="pwd-email">Email</label>
+            <div className="input">
+              <input
+                id="pwd-email"
+                type="email"
+                value={form.email}
+                onChange={(e) => setForm((p) => ({ ...p, email: e.target.value }))}
+                placeholder="name@example.com"
+                autoComplete="off"
+                inputMode="email"
+              />
+            </div>
+          </div>
+
+          <div className="field">
+            <label htmlFor="pwd-password">Password</label>
+            <div className="input">
+              <input
+                id="pwd-password"
+                type={formReveal ? 'text' : 'password'}
+                value={form.password}
+                onChange={(e) => setForm((p) => ({ ...p, password: e.target.value }))}
+                placeholder="Required"
+                required
+                autoComplete="new-password"
+              />
+              <button
+                className="ibtn"
+                type="button"
+                onClick={() => setFormReveal((v) => !v)}
+                aria-label={formReveal ? 'Hide password' : 'Show password'}
+              >
+                {formReveal ? <EyeOffIcon size={20} /> : <EyeIcon size={20} />}
+              </button>
+              <button
+                className="ibtn"
+                type="button"
+                onClick={() => setShowGenerator((v) => !v)}
+                aria-label={showGenerator ? 'Hide generator' : 'Generate password'}
+              >
+                <WandSparklesIcon size={20} />
+              </button>
+            </div>
+          </div>
+
+          <StrengthMeter password={form.password} />
+
+          {showGenerator && (
+            <div className="generator-box">
+              <PasswordGenerator onUse={(pwd) => setForm((p) => ({ ...p, password: pwd }))} />
+            </div>
+          )}
+
+          <div className="field">
+            <label>Social media</label>
+            <div className="chips wrap">
+              {SOCIAL.map((c) => (
+                <button
+                  key={c}
+                  className="chip"
+                  type="button"
+                  onClick={() => setForm((p) => ({ ...p, category: c as PasswordCategory }))}
+                  aria-pressed={form.category === c}
+                >
+                  {c}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="field">
+            <label>Other categories</label>
+            <div className="chips wrap">
+              {OTHER_CATEGORIES.map((c) => (
+                <button
+                  key={c}
+                  className="chip"
+                  type="button"
+                  onClick={() => setForm((p) => ({ ...p, category: c }))}
+                  aria-pressed={form.category === c}
+                >
+                  {c}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="field">
+            <label htmlFor="pwd-notes">Notes</label>
+            <div className="input">
+              <textarea
+                id="pwd-notes"
+                value={form.notes}
+                onChange={(e) => setForm((p) => ({ ...p, notes: e.target.value }))}
+                placeholder="Optional"
+              />
+            </div>
+          </div>
+
+          {editing && (
+            <p className="cap" style={{ marginTop: 16, marginLeft: 4 }}>
+              Created {formatDateTime(editing.createdAt)} · Modified {formatDateTime(editing.updatedAt)}
+            </p>
+          )}
+          <button className="btn btn--primary" style={{ marginTop: 24 }} type="submit" disabled={saving}>
+            {saving ? 'Saving…' : 'Save password'}
+          </button>
+        </form>
+      </main>
+      {deleteDialog}
+    </div>
+  )
+
   /* Credential details view */
+  if (editorOpen) {
+    return editorSheet
+  }
+
   if (selected) {
     const isOpen = revealed.has(selected.id)
     const href = safeExternalUrl(selected.url)
+    const row = (k: string, v: ReactNode, btns?: ReactNode, cls = '') => (
+      <div className="li">
+        <div className="kv">
+          <div className="k">{k}</div>
+          <div className={`v ${cls}`.trim()}>{v}</div>
+        </div>
+        {btns}
+      </div>
+    )
     return (
-      <div className="screen detail-view">
-        <button
-          className="detail-back"
-          type="button"
-          onClick={() => setSelectedId(null)}
-        >
-          <ArrowLeftIcon size={17} /> Passwords
-        </button>
-
-        <div className="detail-hero">
-          <ServiceIcon name={selected.name} hint={selected.url} size={56} />
-          <div>
-            <h2>{selected.name}</h2>
-            <p>{selected.category}</p>
+      <div className="screen detail-view" ref={screenRef}>
+        <Header
+          left={<NavBack label="Vault" onClick={() => setSelectedId(null)} />}
+          right={
+            <button className="tbtn" type="button" onClick={() => openEditor(selected)}>
+              Edit
+            </button>
+          }
+        />
+        <main className="scroll">
+          <div className="center">
+            <AccountTile name={selected.name} category={selected.category} big />
+            <h2 className="t2">{selected.name}</h2>
+            <p className="sub">{selected.category}</p>
           </div>
-        </div>
-
-        <div className="detail-group">
-          {selected.url && (
-            <div className="detail-field">
-              <div className="detail-field-main">
-                <span className="detail-field-label">Website</span>
-                <span className="detail-field-value">{displayUrl(selected.url)}</span>
-              </div>
-              <div className="detail-field-actions">
-                {href && (
-                  <a
-                    className="icon-btn"
-                    href={href}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label={`Open ${selected.name} website`}
-                  >
-                    <ExternalLinkIcon size={17} />
-                  </a>
-                )}
+          <div className="group plain" style={{ marginTop: 20 }}>
+            {row(
+              'Username',
+              selected.username || '—',
+              <CopyButton
+                onCopy={() => void copyValue(selected.username, 'Username')}
+                label="Copy username"
+                disabled={!selected.username}
+              />,
+            )}
+            {row(
+              'Email',
+              selected.email || '—',
+              <CopyButton
+                onCopy={() => void copyValue(selected.email, 'Email')}
+                label="Copy email"
+                disabled={!selected.email}
+              />,
+            )}
+            {row(
+              'Password',
+              isOpen ? selected.password : '••••••••••••',
+              <>
                 <button
-                  className="icon-btn"
+                  className="ibtn"
                   type="button"
-                  onClick={() => void copyValue(selected.url, 'Website')}
-                  aria-label="Copy website"
+                  onClick={() => toggleReveal(selected.id)}
+                  aria-label={isOpen ? 'Hide password' : 'Reveal password'}
                 >
-                  <CopyIcon size={17} />
+                  {isOpen ? <EyeOffIcon size={20} /> : <EyeIcon size={20} />}
                 </button>
-              </div>
+                <CopyButton
+                  onCopy={() => void copyValue(selected.password, 'Password')}
+                  label="Copy password"
+                />
+              </>,
+              'secret',
+            )}
+            <div className="li" style={{ display: 'block', padding: '8px 16px 12px' }}>
+              <StrengthMeter password={selected.password} />
             </div>
-          )}
-
-          {selected.username && (
-            <div className="detail-field">
-              <div className="detail-field-main">
-                <span className="detail-field-label">Username</span>
-                <span className="detail-field-value">{selected.username}</span>
-              </div>
-              <button
-                className="icon-btn"
-                type="button"
-                onClick={() => void copyValue(selected.username, 'Username')}
-                aria-label="Copy username"
-              >
-                <CopyIcon size={17} />
-              </button>
-            </div>
-          )}
-
-          {selected.email && (
-            <div className="detail-field">
-              <div className="detail-field-main">
-                <span className="detail-field-label">Email</span>
-                <span className="detail-field-value">{selected.email}</span>
-              </div>
-              <button
-                className="icon-btn"
-                type="button"
-                onClick={() => void copyValue(selected.email, 'Email')}
-                aria-label="Copy email"
-              >
-                <CopyIcon size={17} />
-              </button>
-            </div>
-          )}
-
-          <div className="detail-field">
-            <div className="detail-field-main">
-              <span className="detail-field-label">Password</span>
-              <span className="detail-field-value detail-field-value--mono">
-                {isOpen ? selected.password : '••••••••••••••••'}
-              </span>
-            </div>
-            <div className="detail-field-actions">
-              <button
-                className="icon-btn"
-                type="button"
-                onClick={() => toggleReveal(selected.id)}
-                aria-label={isOpen ? 'Hide password' : 'Reveal password'}
-              >
-                {isOpen ? <EyeOffIcon size={17} /> : <EyeIcon size={17} />}
-              </button>
-              <button
-                className="icon-btn icon-btn--accent"
-                type="button"
-                onClick={() => void copyValue(selected.password, 'Password')}
-                aria-label="Copy password"
-              >
-                <CopyIcon size={17} />
-              </button>
-            </div>
+            {row(
+              'Website',
+              displayUrl(selected.url) || '—',
+              href ? (
+                <a
+                  className="ibtn"
+                  href={href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Open website"
+                >
+                  <ExternalLinkIcon size={20} />
+                </a>
+              ) : undefined,
+            )}
           </div>
-        </div>
-
-        {selected.notes && (
-          <div className="detail-group">
-            <div className="detail-notes">{selected.notes}</div>
+          {selected.notes && (
+            <>
+              <div className="label">Notes</div>
+              <div className="group">
+                <div className="li" style={{ whiteSpace: 'pre-wrap' }}>{selected.notes}</div>
+              </div>
+            </>
+          )}
+          <p className="cap" style={{ marginTop: 20, marginLeft: 4 }}>
+            Created {formatShortDate(selected.createdAt)} · Edited {formatShortDate(selected.updatedAt)}
+          </p>
+          <div className="group" style={{ marginTop: 24 }}>
+            <button className="li danger" type="button" onClick={() => setDeleteTarget(selected)}>
+              <TrashIcon size={20} />
+              <span className="grow">Delete account</span>
+            </button>
           </div>
-        )}
-
-        <p className="meta-dates">
-          Created {formatShortDate(selected.createdAt)} · Updated {formatShortDate(selected.updatedAt)}
-        </p>
-
-        <div className="detail-actions">
-          <Button variant="secondary" onClick={() => openEditor(selected)}>
-            <EditIcon size={17} /> Edit
-          </Button>
-          <Button variant="danger" onClick={() => setDeleteTarget(selected)}>
-            <TrashIcon size={17} /> Delete
-          </Button>
-        </div>
-
-        {editorSheet}
+        </main>
         {deleteDialog}
       </div>
     )
   }
 
   return (
-    <div className="screen">
+    <div className="screen" ref={screenRef}>
       <Header
-        title="Passwords"
-        action={
-          <div className="header-actions">
+        right={
+          <>
             <button
-              className="icon-btn icon-btn--tinted"
+              className="ibtn"
               type="button"
               onClick={() => setGeneratorSheet(true)}
               aria-label="Password generator"
-              title="Password generator"
             >
-              <SparkleIcon size={19} />
+              <WandSparklesIcon size={20} />
             </button>
-            <button
-              className="icon-btn icon-btn--primary"
-              type="button"
-              onClick={() => openEditor(null)}
-              aria-label="Add password"
-            >
-              <PlusIcon size={21} />
+            <button className="ibtn" type="button" onClick={lock} aria-label="Lock now">
+              <LockIcon size={20} />
             </button>
-          </div>
+          </>
         }
       />
-
-      <SearchBar
-        value={query}
-        onChange={setQuery}
-        placeholder="Search accounts, usernames…"
-        ariaLabel="Search passwords"
-      />
-
-      <CategoryChips
-        items={CATEGORY_FILTERS}
-        value={category}
-        onChange={setCategory}
-        icons={CATEGORY_ICONS}
-        ariaLabel="Filter by category"
-      />
-
-      {!query && category === 'All' && (
-        <section className="social-division">
-          <SectionHeading
-            title={
-              <>
-                <CategoryIcon category="Social Media" size={22} /> Social Media
-              </>
-            }
-            action={
-              <button className="link-btn" type="button" onClick={() => setCategory('Social Media')}>
-                See all
-              </button>
-            }
+      <main className={`scroll${!entries.length ? '' : ' has-fab'}`}>
+        <h1 className="lt" style={{ marginBottom: 12 }}>Vault</h1>
+        <div className="search">
+          <SearchIcon size={20} />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search accounts"
+            aria-label="Search accounts"
           />
-          <div className="social-scroll" role="group" aria-label="Social media accounts">
-            {SOCIAL_SERVICES.map((service) => (
-              <button
-                key={service.name}
-                className="social-tile"
-                type="button"
-                onClick={() => openSocialService(service)}
-                aria-label={`Open or add ${service.name}`}
-              >
-                <ServiceIcon name={service.name} hint={service.url} size={40} flat />
-                <span>{service.name}</span>
-              </button>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {filtered.length === 0 ? (
-        <EmptyState
-          icon={<ShieldIcon size={30} />}
-          title={entries.length === 0 ? 'Your vault is empty' : 'No matching accounts'}
-          description={
-            entries.length === 0
-              ? 'Save your first website or app credentials. Everything is encrypted on this device.'
-              : 'Try another search term or category.'
-          }
-          action={
-            entries.length === 0 ? (
-              <Button onClick={() => openEditor(null)}>
-                <PlusIcon size={17} /> Add account
-              </Button>
-            ) : undefined
-          }
-        />
-      ) : (
-        <div className="card-list">
-          {filtered.map((entry) => (
+          {query && (
             <button
-              key={entry.id}
+              className="ibtn"
               type="button"
-              className="list-row account-row"
-              onClick={() => {
-                setSelectedId(entry.id)
-                setRevealed((prev) => {
-                  const next = new Set(prev)
-                  next.delete(entry.id)
-                  return next
-                })
-              }}
+              onClick={() => setQuery('')}
+              aria-label="Clear search"
             >
-              <ServiceIcon name={entry.name} hint={entry.url} />
-              <span className="list-row-main">
-                <span className="account-name">{entry.name}</span>
-                <span className="account-username">
-                  {entry.username || entry.email || entry.category}
-                </span>
-              </span>
-              <span className="chip chip--subtle">{entry.category}</span>
-              <ChevronRightIcon size={16} className="chevron" />
+              <XIcon size={20} />
+            </button>
+          )}
+        </div>
+
+        <div className="chips" role="group" aria-label="Filter by category">
+          {availableCategories.map((c) => (
+            <button
+              key={c}
+              className="chip"
+              type="button"
+              onClick={() => setCategory(c)}
+              aria-pressed={category === c}
+            >
+              {c}
             </button>
           ))}
         </div>
-      )}
 
-      <div className="security-note">
-        <ShieldIcon size={19} />
-        <div>
-          <strong>Encrypted on this device</strong>
-          <p>AES-256-GCM · Your credentials never leave your vault or touch a server.</p>
+        <div className="label">
+          {filtered.length} {filtered.length === 1 ? 'account' : 'accounts'}
+          {query ? ' found' : ''}
         </div>
-      </div>
 
-      {editorSheet}
+        {entries.length === 0 ? (
+          <EmptyState
+            icon={<ShieldIcon size={32} />}
+            title="No passwords yet"
+            description="Save your first account to see it here."
+            action={
+              <button className="btn btn--primary" type="button" onClick={() => openEditor(null)}>
+                <PlusIcon size={20} /> Add password
+              </button>
+            }
+          />
+        ) : filtered.length === 0 ? (
+          <EmptyState
+            icon={<SearchXIcon size={32} />}
+            title="No results"
+            description="Nothing matches your search or filter."
+            action={
+              <button
+                className="btn btn--secondary"
+                type="button"
+                onClick={() => {
+                  setQuery('')
+                  setCategory('All')
+                }}
+              >
+                Clear search and filter
+              </button>
+            }
+          />
+        ) : (
+          <div className="group">
+            {filtered.map((entry) => (
+              <AccountRow
+                key={entry.id}
+                entry={entry}
+                onOpen={() => {
+                  setSelectedId(entry.id)
+                  setRevealed((prev) => {
+                    const next = new Set(prev)
+                    next.delete(entry.id)
+                    return next
+                  })
+                }}
+                onCopy={() => void copyValue(entry.password, 'Password')}
+              />
+            ))}
+          </div>
+        )}
+
+        {!query && category === 'All' && (
+          <section className="social-division">
+            <h3 className="sec">
+              <span className="row">
+                <CategoryIcon category="Social Media" size={20} /> Social Media
+              </span>
+              <button
+                className="tbtn"
+                type="button"
+                onClick={() => setCategory('Social Media' as PasswordCategory)}
+              >
+                See all
+              </button>
+            </h3>
+            <div className="social-scroll" role="group" aria-label="Social media accounts">
+              {SOCIAL_SERVICES.map((service) => (
+                <button
+                  key={service.name}
+                  className="social-tile"
+                  type="button"
+                  onClick={() => openSocialService(service)}
+                  aria-label={`Open or add ${service.name}`}
+                >
+                  <ServiceIcon name={service.name} hint={service.url} size={40} flat />
+                  <span>{service.name}</span>
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
+
+      </main>
+
+      <button className="fab" type="button" onClick={() => openEditor(null)} aria-label="Add password">
+        <PlusIcon size={28} />
+      </button>
+
       {deleteDialog}
 
-      <Sheet
-        open={generatorSheet}
-        onClose={() => setGeneratorSheet(false)}
-        title="Password generator"
-        subtitle="Cryptographically secure · generated on your device"
-      >
+      <Sheet open={generatorSheet} onClose={() => setGeneratorSheet(false)} title="Generator">
         <PasswordGenerator />
       </Sheet>
     </div>

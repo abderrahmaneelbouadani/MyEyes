@@ -1,16 +1,22 @@
-import { useRef, useState, type ChangeEvent, type FormEvent } from 'react'
+import { useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
 import { useVault } from '../context/VaultContext'
-import { estimatePasswordStrength } from '../lib/generator'
 import { ConfirmDialog } from './ConfirmDialog'
+import { StrengthMeter } from './Rows'
 import {
   BrandEyeIcon,
+  ChevronLeftIcon,
+  CircleAlertIcon,
   EyeIcon,
   EyeOffIcon,
   FaceIdIcon,
-  LockIcon,
+  KeyIcon,
+  LoaderIcon,
+  LockOpenIcon,
   UploadIcon,
   WarningIcon,
 } from './Icons'
+
+type SetupStep = 'welcome' | 'create' | 'confirm' | 'restore'
 
 export function LockScreen({ isSetup }: { isSetup: boolean }) {
   const { setup, unlockPassword, unlockPasskey, restoreBackup, clearAllLocalData, passkeyEnabled } =
@@ -21,7 +27,8 @@ export function LockScreen({ isSetup }: { isSetup: boolean }) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [showReset, setShowReset] = useState(false)
-  const [mode, setMode] = useState<'create' | 'restore'>('create')
+  const [step, setStep] = useState<SetupStep>('welcome')
+  const [faceView, setFaceView] = useState(false)
 
   // Restore-from-backup state
   const fileRef = useRef<HTMLInputElement>(null)
@@ -30,9 +37,52 @@ export function LockScreen({ isSetup }: { isSetup: boolean }) {
   const [backupPassphrase, setBackupPassphrase] = useState('')
   const [restoreMaster, setRestoreMaster] = useState('')
   const [restoreConfirm, setRestoreConfirm] = useState('')
+  const [restoreReveal, setRestoreReveal] = useState(false)
 
-  const strength = estimatePasswordStrength(password)
-  const restoreStrength = estimatePasswordStrength(restoreMaster)
+  const mark = (
+    <span className="mark" style={{ width: 88, height: 88, display: 'block', margin: '0 auto' }}>
+      <BrandEyeIcon size={88} />
+    </span>
+  )
+
+  const pwField = (
+    label: string,
+    id: string,
+    placeholder: string,
+    value: string,
+    setValue: (v: string) => void,
+    extra?: ReactNode,
+  ) => (
+    <div className={`field${error ? ' bad' : ''}`}>
+      <label htmlFor={id}>{label}</label>
+      <div className="input">
+        <input
+          id={id}
+          type={reveal ? 'text' : 'password'}
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          placeholder={placeholder}
+          autoComplete="off"
+          autoCapitalize="none"
+        />
+        <button
+          className="ibtn"
+          type="button"
+          onClick={() => setReveal((v) => !v)}
+          aria-label={reveal ? 'Hide password' : 'Show password'}
+        >
+          {reveal ? <EyeOffIcon size={20} /> : <EyeIcon size={20} />}
+        </button>
+        {extra}
+      </div>
+      {error && (
+        <div className="err" role="alert">
+          <CircleAlertIcon size={16} />
+          <span>{error}</span>
+        </div>
+      )}
+    </div>
+  )
 
   const handleUnlock = async (e: FormEvent) => {
     e.preventDefault()
@@ -64,13 +114,19 @@ export function LockScreen({ isSetup }: { isSetup: boolean }) {
     }
   }
 
-  const handleSetup = async (e: FormEvent) => {
+  const handleCreate = (e: FormEvent) => {
     e.preventDefault()
     setError('')
     if (password.length < 8) {
       setError('Master Password must be at least 8 characters')
       return
     }
+    setStep('confirm')
+  }
+
+  const handleSetup = async (e: FormEvent) => {
+    e.preventDefault()
+    setError('')
     if (password !== confirm) {
       setError('Passwords do not match')
       return
@@ -128,284 +184,95 @@ export function LockScreen({ isSetup }: { isSetup: boolean }) {
     }
   }
 
-  return (
-    <div className="lock-screen">
-      <div className="lock-inner">
-        <div className="brand-mark" aria-hidden="true">
-          <BrandEyeIcon size={34} />
-        </div>
-        <h1 className="brand-name">MyEyes</h1>
-        <p className="brand-tagline">
-          {isSetup
-            ? 'One private place for your passwords, notes, and tasks.'
-            : 'Your vault is locked. Everything stays on this device.'}
-        </p>
-
-        {isSetup ? (
-          <>
-            <div className="segmented segmented--setup" role="tablist" aria-label="Vault setup mode">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={mode === 'create'}
-                className={`segmented-btn ${mode === 'create' ? 'segmented-btn--active' : ''}`}
-                onClick={() => {
-                  setMode('create')
-                  setError('')
-                }}
-              >
-                Create vault
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={mode === 'restore'}
-                className={`segmented-btn ${mode === 'restore' ? 'segmented-btn--active' : ''}`}
-                onClick={() => {
-                  setMode('restore')
-                  setError('')
-                }}
-              >
-                Restore backup
-              </button>
-            </div>
-
-            {mode === 'create' ? (
-              <form className="lock-form" onSubmit={(e) => void handleSetup(e)}>
-                <div className="field">
-                  <label className="field-label" htmlFor="setup-password">
-                    Master Password
-                  </label>
-                  <div className="input-wrap">
-                    <input
-                      id="setup-password"
-                      className="input input--with-action"
-                      type={reveal ? 'text' : 'password'}
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      autoComplete="new-password"
-                      minLength={8}
-                      required
-                      placeholder="At least 8 characters"
-                    />
-                    <button
-                      type="button"
-                      className="input-action"
-                      onClick={() => setReveal((v) => !v)}
-                      aria-label={reveal ? 'Hide password' : 'Show password'}
-                    >
-                      {reveal ? <EyeOffIcon size={18} /> : <EyeIcon size={18} />}
-                    </button>
-                  </div>
-                  {password && (
-                    <div className="strength-line">
-                      <div className="strength-bars" aria-hidden="true">
-                        {[0, 1, 2, 3, 4].map((i) => (
-                          <span
-                            key={i}
-                            className={`strength-bar ${i <= strength.score ? `strength-bar--s${strength.score}` : ''}`}
-                          />
-                        ))}
-                      </div>
-                      <span className={`strength-label strength-label--s${strength.score}`}>
-                        {strength.label}
-                      </span>
-                    </div>
-                  )}
-                </div>
-
-                <div className="field">
-                  <label className="field-label" htmlFor="setup-confirm">
-                    Confirm Master Password
-                  </label>
-                  <input
-                    id="setup-confirm"
-                    className="input"
-                    type={reveal ? 'text' : 'password'}
-                    value={confirm}
-                    onChange={(e) => setConfirm(e.target.value)}
-                    autoComplete="new-password"
-                    minLength={8}
-                    required
-                    placeholder="Repeat your Master Password"
-                  />
-                </div>
-
-                <div className="callout callout--warning">
-                  <WarningIcon size={18} />
-                  <div>
-                    <strong>No recovery without a backup</strong>
-                    <p>
-                      Your Master Password is never stored or sent anywhere. If you lose it, your
-                      encrypted vault cannot be unlocked unless you have an encrypted backup and
-                      remember its passphrase.
-                    </p>
-                  </div>
-                </div>
-
-                {error && <p className="form-error" role="alert">{error}</p>}
-                <button className="btn btn--primary btn--full btn--lg" type="submit" disabled={busy}>
-                  {busy ? 'Creating vault…' : 'Create encrypted vault'}
-                </button>
-              </form>
-            ) : (
-              <form className="lock-form" onSubmit={(e) => void handleRestore(e)}>
-                <button
-                  type="button"
-                  className="file-picker"
-                  onClick={() => fileRef.current?.click()}
-                >
-                  <UploadIcon size={20} />
-                  <span>{backupName || 'Choose .myeyes-backup.json file'}</span>
-                </button>
-                <input
-                  ref={fileRef}
-                  type="file"
-                  accept=".json,.myeyes-backup.json,application/json"
-                  className="sr-only"
-                  onChange={(e) => void handleFile(e)}
-                  aria-label="Encrypted backup file"
-                />
-
-                <div className="field">
-                  <label className="field-label" htmlFor="restore-passphrase">
-                    Backup passphrase
-                  </label>
-                  <input
-                    id="restore-passphrase"
-                    className="input"
-                    type="password"
-                    value={backupPassphrase}
-                    onChange={(e) => setBackupPassphrase(e.target.value)}
-                    autoComplete="off"
-                    required
-                    placeholder="Passphrase used to encrypt the backup"
-                  />
-                </div>
-
-                <div className="field">
-                  <label className="field-label" htmlFor="restore-master">
-                    New Master Password
-                  </label>
-                  <input
-                    id="restore-master"
-                    className="input"
-                    type="password"
-                    value={restoreMaster}
-                    onChange={(e) => setRestoreMaster(e.target.value)}
-                    autoComplete="new-password"
-                    minLength={8}
-                    required
-                    placeholder="At least 8 characters"
-                  />
-                  {restoreMaster && (
-                    <div className="strength-line">
-                      <div className="strength-bars" aria-hidden="true">
-                        {[0, 1, 2, 3, 4].map((i) => (
-                          <span
-                            key={i}
-                            className={`strength-bar ${i <= restoreStrength.score ? `strength-bar--s${restoreStrength.score}` : ''}`}
-                          />
-                        ))}
-                      </div>
-                      <span className={`strength-label strength-label--s${restoreStrength.score}`}>
-                        {restoreStrength.label}
-                      </span>
-                    </div>
-                  )}
-                </div>
-
-                <div className="field">
-                  <label className="field-label" htmlFor="restore-confirm">
-                    Confirm new Master Password
-                  </label>
-                  <input
-                    id="restore-confirm"
-                    className="input"
-                    type="password"
-                    value={restoreConfirm}
-                    onChange={(e) => setRestoreConfirm(e.target.value)}
-                    autoComplete="new-password"
-                    minLength={8}
-                    required
-                    placeholder="Repeat new Master Password"
-                  />
-                </div>
-
-                {error && <p className="form-error" role="alert">{error}</p>}
-                <button className="btn btn--primary btn--full btn--lg" type="submit" disabled={busy}>
-                  {busy ? 'Verifying & restoring…' : 'Verify & restore vault'}
-                </button>
-              </form>
-            )}
-          </>
-        ) : (
-          <form className="lock-form" onSubmit={(e) => void handleUnlock(e)}>
-            <div className="field">
-              <label className="field-label" htmlFor="unlock-password">
-                Master Password
-              </label>
-              <div className="input-wrap">
-                <input
-                  id="unlock-password"
-                  className="input input--with-action"
-                  type={reveal ? 'text' : 'password'}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  autoComplete="current-password"
-                  required
-                  placeholder="Enter your Master Password"
-                  autoFocus
-                />
-                <button
-                  type="button"
-                  className="input-action"
-                  onClick={() => setReveal((v) => !v)}
-                  aria-label={reveal ? 'Hide password' : 'Show password'}
-                >
-                  {reveal ? <EyeOffIcon size={18} /> : <EyeIcon size={18} />}
-                </button>
+  if (!isSetup) {
+    if (faceView) {
+      return (
+        <div className="auth center">
+          <div className="spacer" />
+          <h2 className="t2">Unlock with Face ID</h2>
+          <p className="sub">Confirm it’s you with your passkey.</p>
+          <div className="faceid">
+            {error ? <CircleAlertIcon size={64} /> : <FaceIdIcon size={64} />}
+          </div>
+          {error && (
+            <div style={{ display: 'flex', justifyContent: 'center' }}>
+              <div className="err" role="alert">
+                <CircleAlertIcon size={16} />
+                <span>{error}</span>
               </div>
             </div>
-
-            {error && <p className="form-error" role="alert">{error}</p>}
-
-            <button className="btn btn--primary btn--full btn--lg" type="submit" disabled={busy}>
-              <LockIcon size={18} /> {busy ? 'Unlocking…' : 'Unlock vault'}
+          )}
+          <div className="spacer" />
+          <div className="stack">
+            <button
+              className="btn btn--primary"
+              type="button"
+              onClick={() => void handlePasskey()}
+              disabled={busy}
+            >
+              {busy ? (
+                <><LoaderIcon size={20} className="spin" />Verifying…</>
+              ) : error ? (
+                'Try again'
+              ) : (
+                'Continue with Face ID'
+              )}
             </button>
+            <button
+              className="btn btn--secondary"
+              type="button"
+              onClick={() => {
+                setFaceView(false)
+                setError('')
+              }}
+              disabled={busy}
+            >
+              <KeyIcon size={20} />Use Master Password
+            </button>
+          </div>
+        </div>
+      )
+    }
 
+    return (
+      <div className="auth">
+        <div className="spacer" />
+        {mark}
+        <h2 className="t2 center" style={{ marginTop: 16 }}>Welcome back</h2>
+        <p className="sub center">Enter your Master Password to unlock.</p>
+        <form className="lock-form" onSubmit={(e) => void handleUnlock(e)}>
+          {pwField('Master Password', 'unlock-password', 'Master Password', password, setPassword)}
+          <div className="stack" style={{ marginTop: 16 }}>
+            <button className="btn btn--primary" type="submit" disabled={!password || busy}>
+              {busy ? <><LoaderIcon size={20} className="spin" />Unlocking…</> : <><LockOpenIcon size={20} />Unlock</>}
+            </button>
             {passkeyEnabled && (
-              <>
-                <div className="divider"><span>or</span></div>
-                <button
-                  className="btn btn--secondary btn--full btn--lg"
-                  type="button"
-                  onClick={() => void handlePasskey()}
-                  disabled={busy}
-                >
-                  <FaceIdIcon size={20} /> Unlock with Passkey / Face ID
-                </button>
-              </>
-            )}
-
-            <div className="lock-reset-row">
               <button
-                className="link-btn"
+                className="btn btn--secondary"
                 type="button"
-                onClick={() => setShowReset(true)}
+                onClick={() => {
+                  setError('')
+                  setFaceView(true)
+                }}
                 disabled={busy}
               >
-                Forgot Master Password?
+                <FaceIdIcon size={20} />Use Face ID
               </button>
-            </div>
-          </form>
-        )}
+            )}
+          </div>
+          <div className="lock-reset-row">
+            <button className="link-btn" type="button" onClick={() => setShowReset(true)} disabled={busy}>
+              Forgot Master Password?
+            </button>
+          </div>
+        </form>
+        <div className="spacer" />
 
         <ConfirmDialog
           open={showReset}
-          title="Erase this device's vault?"
+          title="Clear all data?"
           message="Your Master Password cannot be recovered or changed without it — everything is encrypted on this device with no backdoor. Resetting permanently erases the local vault so you can create a new Master Password. If you have an encrypted backup, use Restore backup instead."
-          confirmLabel="Erase & start over"
+          confirmLabel="Erase everything"
           cancelLabel="Keep vault"
           danger
           requireText="RESET"
@@ -416,11 +283,187 @@ export function LockScreen({ isSetup }: { isSetup: boolean }) {
             setShowReset(false)
           }}
         />
-
-        <p className="lock-footer">
-          <LockIcon size={13} /> 100% local · AES-256-GCM · Works offline
-        </p>
       </div>
+    )
+  }
+
+  if (step === 'welcome') {
+    return (
+      <div className="auth center">
+        <div className="spacer" />
+        {mark}
+        <h1 className="lt" style={{ marginTop: 20 }}>MyEyes</h1>
+        <p className="sub">
+          Passwords, notes and tasks,
+          <br />
+          in one private place.
+        </p>
+        <div className="spacer" />
+        <button
+          className="btn btn--primary"
+          type="button"
+          onClick={() => {
+            setError('')
+            setStep('create')
+          }}
+        >
+          Get started
+        </button>
+        <button
+          className="btn btn--ghost"
+          type="button"
+          onClick={() => {
+            setError('')
+            setStep('restore')
+          }}
+        >
+          I already have a vault
+        </button>
+      </div>
+    )
+  }
+
+  if (step === 'restore') {
+    return (
+      <div className="auth">
+        <button
+          className="tbtn"
+          type="button"
+          style={{ alignSelf: 'flex-start', marginLeft: -12 }}
+          onClick={() => {
+            setStep('welcome')
+            setError('')
+          }}
+        >
+          <ChevronLeftIcon size={24} />Back
+        </button>
+        <div className="cap" style={{ marginTop: 8 }}>Restore backup</div>
+        <h2 className="t2">Restore encrypted vault</h2>
+        <p className="sub">Choose an encrypted MyEyes backup and set a new Master Password.</p>
+        <form className="lock-form lock-form--grow" onSubmit={(e) => void handleRestore(e)}>
+          <button type="button" className="file-picker" onClick={() => fileRef.current?.click()}>
+            <UploadIcon size={20} />
+            <span>{backupName || 'Choose .myeyes-backup.json file'}</span>
+          </button>
+          <input
+            ref={fileRef}
+            type="file"
+            accept=".json,.myeyes-backup.json,application/json"
+            className="sr-only"
+            onChange={(e) => void handleFile(e)}
+            aria-label="Encrypted backup file"
+          />
+          <div className={`field${error ? ' bad' : ''}`}>
+            <label htmlFor="restore-passphrase">Backup passphrase</label>
+            <div className="input">
+              <input
+                id="restore-passphrase"
+                type="password"
+                value={backupPassphrase}
+                onChange={(e) => setBackupPassphrase(e.target.value)}
+                autoComplete="off"
+                placeholder="Passphrase used to encrypt the backup"
+              />
+            </div>
+          </div>
+          <div className={`field${error ? ' bad' : ''}`}>
+            <label htmlFor="restore-master">New Master Password</label>
+            <div className="input">
+              <input
+                id="restore-master"
+                type={restoreReveal ? 'text' : 'password'}
+                value={restoreMaster}
+                onChange={(e) => setRestoreMaster(e.target.value)}
+                autoComplete="new-password"
+                placeholder="At least 8 characters"
+              />
+              <button
+                className="ibtn"
+                type="button"
+                onClick={() => setRestoreReveal((v) => !v)}
+                aria-label={restoreReveal ? 'Hide password' : 'Show password'}
+              >
+                {restoreReveal ? <EyeOffIcon size={20} /> : <EyeIcon size={20} />}
+              </button>
+            </div>
+            {error && (
+              <div className="err" role="alert">
+                <CircleAlertIcon size={16} />
+                <span>{error}</span>
+              </div>
+            )}
+          </div>
+          <div className="field">
+            <label htmlFor="restore-confirm">Confirm new Master Password</label>
+            <div className="input">
+              <input
+                id="restore-confirm"
+                type={restoreReveal ? 'text' : 'password'}
+                value={restoreConfirm}
+                onChange={(e) => setRestoreConfirm(e.target.value)}
+                autoComplete="new-password"
+                placeholder="Repeat new Master Password"
+              />
+            </div>
+          </div>
+          <div className="spacer" />
+          <button className="btn btn--primary" type="submit" disabled={busy}>
+            {busy ? 'Verifying & restoring…' : 'Verify & restore vault'}
+          </button>
+        </form>
+      </div>
+    )
+  }
+
+  return (
+    <div className="auth">
+      <button
+        className="tbtn"
+        type="button"
+        style={{ alignSelf: 'flex-start', marginLeft: -12 }}
+        onClick={() => {
+          setStep(step === 'confirm' ? 'create' : 'welcome')
+          setError('')
+        }}
+      >
+        <ChevronLeftIcon size={24} />Back
+      </button>
+      <div className="cap" style={{ marginTop: 8 }}>
+        {step === 'confirm' ? 'Step 2 of 2' : 'Step 1 of 2'}
+      </div>
+      <h2 className="t2">
+        {step === 'confirm' ? 'Confirm Master Password' : 'Create Master Password'}
+      </h2>
+      <p className="sub">
+        {step === 'confirm'
+          ? 'Enter the same password again.'
+          : 'Use at least 8 characters. A few unrelated words work well.'}
+      </p>
+      {step === 'create' ? (
+        <form className="lock-form lock-form--grow" onSubmit={handleCreate}>
+          {pwField('New Master Password', 'setup-password', 'At least 8 characters', password, setPassword)}
+          <StrengthMeter password={password} />
+          <div className="banner warn">
+            <WarningIcon size={20} />
+            <span>
+              If you forget this password, it cannot be recovered. Write it down and keep it
+              somewhere safe.
+            </span>
+          </div>
+          <div className="spacer" />
+          <button className="btn btn--primary" type="submit" disabled={password.length < 8}>
+            Continue
+          </button>
+        </form>
+      ) : (
+        <form className="lock-form lock-form--grow" onSubmit={(e) => void handleSetup(e)}>
+          {pwField('Confirm password', 'setup-confirm', 'Repeat your password', confirm, setConfirm)}
+          <div className="spacer" />
+          <button className="btn btn--primary" type="submit" disabled={!confirm || busy}>
+            {busy ? <><LoaderIcon size={20} className="spin" />Creating vault…</> : <><KeyIcon size={20} />Create vault</>}
+          </button>
+        </form>
+      )}
     </div>
   )
 }

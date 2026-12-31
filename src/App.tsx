@@ -47,12 +47,16 @@ function VaultApp() {
     setActiveTab('tasks')
     setCreateSignals((s) => ({ ...s, tasks: s.tasks + 1 }))
   }
+  const consumeCreate = (kind: 'passwords' | 'notes' | 'tasks') => {
+    setCreateSignals((s) => (s[kind] ? { ...s, [kind]: 0 } : s))
+  }
 
   if (status === 'loading') {
     return (
-      <div className="boot-screen">
-        <div className="brand-mark"><BrandEyeIcon size={34} /></div>
-        <span className="boot-label">MyEyes</span>
+      <div className="auth splash">
+        <BrandEyeIcon size={120} className="mark" />
+        <h1 className="lt" style={{ marginTop: 20 }}>MyEyes</h1>
+        <p className="sub">Your private space</p>
       </div>
     )
   }
@@ -78,6 +82,7 @@ function VaultApp() {
             createRequest={createSignals.passwords}
             focusRecord={focusRecord}
             onConsumeFocus={consumeFocus}
+            onConsumeCreate={() => consumeCreate('passwords')}
           />
         )}
         {activeTab === 'notes' && (
@@ -85,6 +90,7 @@ function VaultApp() {
             createRequest={createSignals.notes}
             focusRecord={focusRecord}
             onConsumeFocus={consumeFocus}
+            onConsumeCreate={() => consumeCreate('notes')}
           />
         )}
         {activeTab === 'tasks' && (
@@ -92,6 +98,7 @@ function VaultApp() {
             createRequest={createSignals.tasks}
             focusRecord={focusRecord}
             onConsumeFocus={consumeFocus}
+            onConsumeCreate={() => consumeCreate('tasks')}
           />
         )}
         {activeTab === 'settings' && <SettingsScreen />}

@@ -1,15 +1,17 @@
+import { useEffect, useRef, useState } from 'react'
 import {
   HomeIcon,
   NoteIcon,
   SettingsIcon,
-  ShieldIcon,
   TasksIcon,
+  VaultIcon,
 } from './Icons'
+import { prefersReducedMotion } from './motion'
 import type { TabId } from '../types'
 
 const TABS: Array<{ id: TabId; label: string; Icon: typeof HomeIcon }> = [
   { id: 'home', label: 'Home', Icon: HomeIcon },
-  { id: 'passwords', label: 'Vault', Icon: ShieldIcon },
+  { id: 'passwords', label: 'Vault', Icon: VaultIcon },
   { id: 'notes', label: 'Notes', Icon: NoteIcon },
   { id: 'tasks', label: 'Tasks', Icon: TasksIcon },
   { id: 'settings', label: 'Settings', Icon: SettingsIcon },
@@ -21,29 +23,35 @@ interface BottomNavProps {
 }
 
 export function BottomNav({ active, onSelect }: BottomNavProps) {
+  const [bounce, setBounce] = useState<TabId | null>(null)
+  const previous = useRef(active)
+
+  useEffect(() => {
+    if (previous.current === active) return
+    previous.current = active
+    if (prefersReducedMotion()) return
+    setBounce(active)
+    const timer = window.setTimeout(() => setBounce(null), 420)
+    return () => window.clearTimeout(timer)
+  }, [active])
+
   return (
-    <nav className="bottom-nav" aria-label="Main navigation">
-      <div className="bottom-nav-inner">
-        {TABS.map(({ id, label, Icon }) => {
-          const isActive = active === id
-          return (
-            <button
-              key={id}
-              type="button"
-              className={`nav-item ${isActive ? 'nav-item--active' : ''}`}
-              onClick={() => onSelect(id)}
-              aria-current={isActive ? 'page' : undefined}
-              aria-label={label}
-            >
-              <span className="nav-icon">
-                <Icon size={22} />
-                <span className="nav-indicator" aria-hidden="true" />
-              </span>
-              <span className="nav-label">{label}</span>
-            </button>
-          )
-        })}
-      </div>
+    <nav className="tabbar" aria-label="Main">
+      {TABS.map(({ id, label, Icon }) => {
+        const isActive = active === id
+        return (
+          <button
+            key={id}
+            type="button"
+            className={bounce === id ? 'bounce' : undefined}
+            onClick={() => onSelect(id)}
+            aria-current={isActive ? 'page' : undefined}
+          >
+            <Icon size={24} />
+            <span>{label}</span>
+          </button>
+        )
+      })}
     </nav>
   )
 }

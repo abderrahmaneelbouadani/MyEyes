@@ -9,11 +9,11 @@ interface EmptyStateProps {
 
 export function EmptyState({ icon, title, description, action }: EmptyStateProps) {
   return (
-    <div className="empty-state">
-      <div className="empty-state-icon">{icon}</div>
-      <h3 className="empty-state-title">{title}</h3>
-      <p className="empty-state-desc">{description}</p>
-      {action && <div className="empty-state-action">{action}</div>}
+    <div className="empty">
+      <div className="orb">{icon}</div>
+      <h2 className="t2">{title}</h2>
+      <p className="sub">{description}</p>
+      {action}
     </div>
   )
 }

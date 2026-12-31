@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Sheet } from './Sheet'
+import { CircleAlertIcon, TrashIcon, WarningIcon } from './Icons'
+import { useOverlayTransition } from './useOverlayTransition'
 
 interface ConfirmDialogProps {
   open: boolean
@@ -26,6 +27,7 @@ export function ConfirmDialog({
 }: ConfirmDialogProps) {
   const [typed, setTyped] = useState('')
   const [busy, setBusy] = useState(false)
+  const { rendered } = useOverlayTransition(open)
 
   useEffect(() => {
     if (open) {
@@ -33,6 +35,15 @@ export function ConfirmDialog({
       setBusy(false)
     }
   }, [open])
+
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !busy) onCancel()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [open, busy, onCancel])
 
   const allowed = !requireText || typed.trim() === requireText
 
@@ -46,26 +57,47 @@ export function ConfirmDialog({
     }
   }
 
+  if (!open && !rendered) return null
+
   return (
-    <Sheet
-      open={open}
-      onClose={busy ? () => {} : onCancel}
-      title={title}
-      action={
-        <button
-          className={`btn btn--sm ${danger ? 'btn--danger' : 'btn--primary'}`}
-          type="button"
-          onClick={() => void handleConfirm()}
-          disabled={!allowed || busy}
+    <div
+      className={`scrim mid ${open ? 'enter' : 'closing'}`}
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget && !busy) onCancel()
+      }}
+    >
+      <div className="dialog" role="alertdialog" aria-modal="true" aria-label={title}>
+        <div
+          className={danger ? 'bad-c' : 'warn'}
+          style={{ display: 'flex', justifyContent: 'center', marginBottom: 8 }}
         >
-          {busy ? 'Working…' : confirmLabel}
-        </button>
-      }
-      footer={
-        <div className="button-row">
-          <button className="btn btn--secondary" type="button" onClick={onCancel} disabled={busy}>
-            {cancelLabel}
-          </button>
+          {danger ? <TrashIcon size={24} /> : <WarningIcon size={24} />}
+        </div>
+        <h2>{title}</h2>
+        <p className="sub">{message}</p>
+        {requireText && (
+          <div className="field">
+            <div className="input">
+              <input
+                id="confirm-typed"
+                value={typed}
+                onChange={(e) => setTyped(e.target.value)}
+                autoCapitalize="none"
+                autoComplete="off"
+                spellCheck={false}
+                placeholder={requireText}
+                aria-label={`Type ${requireText}`}
+              />
+            </div>
+            {!allowed && (
+              <div className="err" role="alert">
+                <CircleAlertIcon size={16} />
+                <span>Type <strong>{requireText}</strong> to confirm.</span>
+              </div>
+            )}
+          </div>
+        )}
+        <div className="stack" style={{ marginTop: 16 }}>
           <button
             className={`btn ${danger ? 'btn--danger' : 'btn--primary'}`}
             type="button"
@@ -74,27 +106,16 @@ export function ConfirmDialog({
           >
             {busy ? 'Working…' : confirmLabel}
           </button>
+          <button
+            className="btn btn--secondary"
+            type="button"
+            onClick={onCancel}
+            disabled={busy}
+          >
+            {cancelLabel}
+          </button>
         </div>
-      }
-    >
-      <p className="dialog-message">{message}</p>
-      {requireText && (
-        <div className="field">
-          <label className="field-label" htmlFor="confirm-typed">
-            Type <strong>{requireText}</strong> to confirm
-          </label>
-          <input
-            id="confirm-typed"
-            className="input"
-            value={typed}
-            onChange={(e) => setTyped(e.target.value)}
-            autoCapitalize="none"
-            autoComplete="off"
-            spellCheck={false}
-            placeholder={requireText}
-          />
-        </div>
-      )}
-    </Sheet>
+      </div>
+    </div>
   )
 }

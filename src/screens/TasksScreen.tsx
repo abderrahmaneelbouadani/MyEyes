@@ -1,4 +1,11 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import {
+  useEffect,
+  useMemo,
+  useState,
+  type CSSProperties,
+  type FormEvent,
+  type ReactNode,
+} from 'react'
 import { useVault } from '../context/VaultContext'
 import { useToast } from '../context/ToastContext'
 import { createId, dueDateLabel, formatShortDate, todayISO } from '../lib/format'
@@ -13,20 +20,26 @@ import { Header } from '../components/Header'
 import { Sheet } from '../components/Sheet'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { EmptyState } from '../components/EmptyState'
+import { NavBack, ProgressCard, TaskRow } from '../components/Rows'
+import { useScreenMotion } from '../components/motion'
 import {
   CalendarIcon,
   CheckIcon,
+  CircleAlertIcon,
   EditIcon,
   FolderIcon,
+  LockIcon,
   PlusIcon,
-  TrashIcon,
+  RotateCcwIcon,
   TasksIcon,
+  TrashIcon,
 } from '../components/Icons'
 
 interface TasksScreenProps {
   createRequest: number
   focusRecord: VaultRecord | null
   onConsumeFocus: () => void
+  onConsumeCreate: () => void
 }
 
 interface TaskForm {
@@ -51,15 +64,28 @@ const PRIORITY_LABEL: Record<Priority, string> = {
   high: 'High',
 }
 
+type TaskTab = 'today' | 'upcoming' | 'done' | 'lists'
+
+const TASK_TABS = [
+  ['today', 'Today'],
+  ['upcoming', 'Upcoming'],
+  ['done', 'Done'],
+  ['lists', 'Lists'],
+] as const
+
+const segStyle = (count: number, index: number) =>
+  ({ '--n': count, '--i': Math.max(0, index) }) as CSSProperties
+
 export function TasksScreen({
   createRequest,
   focusRecord,
   onConsumeFocus,
+  onConsumeCreate,
 }: TasksScreenProps) {
-  const { records, saveRecord, deleteVaultRecord } = useVault()
+  const { records, saveRecord, deleteVaultRecord, lock } = useVault()
   const { notify } = useToast()
+  const [tab, setTab] = useState<TaskTab>('today')
   const [listFilter, setListFilter] = useState<string>('all')
-  const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'completed'>('all')
   const [editing, setEditing] = useState<Task | null>(null)
   const [editorOpen, setEditorOpen] = useState(false)
   const [form, setForm] = useState<TaskForm>(EMPTY_FORM)
@@ -70,6 +96,7 @@ export function TasksScreen({
   const [newListName, setNewListName] = useState('')
   const [renamingList, setRenamingList] = useState<Checklist | null>(null)
   const [renameValue, setRenameValue] = useState('')
+  const [selectedTaskId, setSelectedTaskId] = useState<string | null>(null)
 
   const checklists = useMemo(
     () =>
@@ -93,6 +120,17 @@ export function TasksScreen({
     [records],
   )
 
+  const selectedTask = useMemo(
+    () => tasks.find((task) => task.id === selectedTaskId) ?? null,
+    [tasks, selectedTaskId],
+  )
+
+  const screenRef = useScreenMotion({
+    route: selectedTask ? `tasks:detail:${selectedTask.id}` : 'tasks:list',
+    depth: selectedTask ? 1 : 0,
+    filter: selectedTask ? '' : `${tab}:${listFilter}`,
+  })
+
   const openEditor = (task: Task | null) => {
     if (listFilter !== 'all' && !checklists.some((c) => c.id === listFilter)) {
       setListFilter('all')
@@ -110,6 +148,7 @@ export function TasksScreen({
           }
         : {
             ...EMPTY_FORM,
+            dueDate: todayISO(),
             checklistId: listFilter !== 'all' ? listFilter : (checklists[0]?.id ?? ''),
           },
     )
@@ -117,12 +156,15 @@ export function TasksScreen({
   }
 
   useEffect(() => {
-    if (createRequest > 0) openEditor(null)
-  }, [createRequest])
+    if (createRequest > 0) {
+      openEditor(null)
+      onConsumeCreate()
+    }
+  }, [createRequest, onConsumeCreate])
 
   useEffect(() => {
     if (focusRecord?.kind === 'task') {
-      openEditor(focusRecord)
+      setSelectedTaskId(focusRecord.id)
       onConsumeFocus()
     }
   }, [focusRecord, onConsumeFocus])
@@ -131,44 +173,24 @@ export function TasksScreen({
     () => (listFilter === 'all' ? tasks : tasks.filter((t) => t.checklistId === listFilter)),
     [tasks, listFilter],
   )
-  const visibleTasks = useMemo(
-    () =>
-      scopedTasks.filter((t) =>
-        statusFilter === 'all'
-          ? true
-          : statusFilter === 'pending'
-            ? !t.completed
-            : t.completed,
-      ),
-    [scopedTasks, statusFilter],
-  )
-  const completedCount = scopedTasks.filter((t) => t.completed).length
-  const progress = scopedTasks.length
-    ? Math.round((completedCount / scopedTasks.length) * 100)
-    : 0
 
   const today = todayISO()
-  const taskGroups = useMemo(() => {
-    const todayItems: Task[] = []
-    const upcomingItems: Task[] = []
-    const unscheduledItems: Task[] = []
-    for (const task of visibleTasks) {
-      if (!task.dueDate) unscheduledItems.push(task)
-      else if (task.dueDate <= today) todayItems.push(task)
-      else upcomingItems.push(task)
-    }
-    return [
-      { title: 'Today', items: todayItems },
-      { title: 'Upcoming', items: upcomingItems },
-      { title: 'No due date', items: unscheduledItems },
-    ].filter((g) => g.items.length > 0)
-  }, [visibleTasks, today])
+  const tomorrow = (() => {
+    const d = new Date(`${today}T00:00:00`)
+    d.setDate(d.getDate() + 1)
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  })()
+  const nextWeek = (() => {
+    const d = new Date(`${today}T00:00:00`)
+    d.setDate(d.getDate() + 7)
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  })()
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     setFormError('')
     if (!form.title.trim()) {
-      setFormError('Enter a task title')
+      setFormError('Enter a task name.')
       return
     }
     setSaving(true)
@@ -251,12 +273,16 @@ export function TasksScreen({
     try {
       if (deleteTarget.kind === 'task') {
         await deleteVaultRecord(deleteTarget.task.id)
+        if (selectedTaskId === deleteTarget.task.id) setSelectedTaskId(null)
         notify('Task deleted', 'success')
       } else {
         const doomed = tasks.filter((t) => t.checklistId === deleteTarget.list.id)
         for (const t of doomed) await deleteVaultRecord(t.id)
         await deleteVaultRecord(deleteTarget.list.id)
         if (listFilter === deleteTarget.list.id) setListFilter('all')
+        if (selectedTask && selectedTask.checklistId === deleteTarget.list.id) {
+          setSelectedTaskId(null)
+        }
         notify('Checklist and its tasks deleted', 'success')
       }
       setDeleteTarget(null)
@@ -268,171 +294,239 @@ export function TasksScreen({
 
   const listName = (id: string) => checklists.find((c) => c.id === id)?.name ?? 'My List'
 
-  return (
-    <div className="screen">
-      <Header
-        title="Tasks"
-        subtitle={`${scopedTasks.filter((t) => !t.completed).length} pending · ${checklists.length} ${checklists.length === 1 ? 'checklist' : 'checklists'}`}
+  const taskRow = (task: Task) => (
+    <TaskRow
+      key={task.id}
+      task={task}
+      listLabel={listName(task.checklistId)}
+      onToggle={() => toggleComplete(task)}
+      onOpen={() => setSelectedTaskId(task.id)}
+    />
+  )
+
+  const emptyGroup = (text: string) => <div className="group"><div className="li sub">{text}</div></div>
+
+  const todayItems = scopedTasks.filter((t) => t.dueDate && (t.dueDate === today || (t.dueDate < today && !t.completed)))
+  const upcomingItems = scopedTasks
+    .filter((t) => !t.completed && (!t.dueDate || t.dueDate > today))
+    .sort((a, b) => (a.dueDate || '9999').localeCompare(b.dueDate || '9999'))
+  const doneItems = scopedTasks.filter((t) => t.completed)
+
+  let body: ReactNode
+  if (tasks.length === 0) {
+    body = (
+      <EmptyState
+        icon={<TasksIcon size={32} />}
+        title="No tasks yet"
+        description="Plan your first task."
         action={
-          <div className="header-actions">
-            <button
-              className="icon-btn icon-btn--tinted"
-              type="button"
-              onClick={() => setListsSheet(true)}
-              aria-label="Manage checklists"
-              title="Manage checklists"
-            >
-              <FolderIcon size={19} />
-            </button>
-            <button
-              className="icon-btn icon-btn--primary"
-              type="button"
-              onClick={() => openEditor(null)}
-              aria-label="Add task"
-            >
-              <PlusIcon size={21} />
-            </button>
-          </div>
+          <button className="btn btn--primary" type="button" onClick={() => openEditor(null)}>
+            <PlusIcon size={20} /> Add task
+          </button>
         }
       />
-
-      <div className="progress-card">
-        <div className="progress-head">
-          <span>
-            <strong>{listFilter === 'all' ? 'All tasks' : listName(listFilter)}</strong>
-            <small>{completedCount} of {scopedTasks.length} completed</small>
-          </span>
-          <span className="progress-percent">{progress}%</span>
+    )
+  } else if (tab === 'today') {
+    body = (
+      <>
+        <ProgressCard done={todayItems.filter((t) => t.completed).length} total={todayItems.length} label="Today" />
+        <h3 className="sec">To do</h3>
+        {todayItems.filter((t) => !t.completed).length ? (
+          <div className="group">{todayItems.filter((t) => !t.completed).map(taskRow)}</div>
+        ) : (
+          emptyGroup('All done for today.')
+        )}
+        <h3 className="sec muted">Completed</h3>
+        {todayItems.filter((t) => t.completed).length ? (
+          <div className="group">{todayItems.filter((t) => t.completed).map(taskRow)}</div>
+        ) : (
+          emptyGroup('Nothing completed yet.')
+        )}
+      </>
+    )
+  } else if (tab === 'upcoming') {
+    const dates = [...new Set(upcomingItems.map((t) => t.dueDate))]
+    body = dates.length ? (
+      dates.map((d) => (
+        <div key={d}>
+          <h3 className="sec">{dueDateLabel(d).label || 'No due date'}</h3>
+          <div className="group">{upcomingItems.filter((t) => t.dueDate === d).map(taskRow)}</div>
         </div>
-        <div className="progress-track" role="progressbar" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100}>
-          <div className="progress-fill" style={{ width: `${progress}%` }} />
-        </div>
-      </div>
+      ))
+    ) : (
+      <EmptyState
+        icon={<CalendarIcon size={32} />}
+        title="Nothing upcoming"
+        description="Tasks with future dates appear here."
+      />
+    )
+  } else if (tab === 'done') {
+    body = doneItems.length ? (
+      <>
+        <div className="label">{doneItems.length} completed</div>
+        <div className="group">{doneItems.map(taskRow)}</div>
+      </>
+    ) : (
+      <EmptyState
+        icon={<TasksIcon size={32} />}
+        title="Nothing completed"
+        description="Finished tasks appear here."
+      />
+    )
+  } else {
+    body = checklists.length ? (
+      checklists.map((list) => {
+        const x = tasks.filter((t) => t.checklistId === list.id)
+        const d = x.filter((t) => t.completed).length
+        return (
+          <ProgressCard
+            key={list.id}
+            done={d}
+            total={x.length}
+            label={list.name}
+            onClick={() => {
+              setListFilter(list.id)
+              setTab('today')
+            }}
+          />
+        )
+      })
+    ) : (
+      <EmptyState
+        icon={<FolderIcon size={32} />}
+        title="No checklists yet"
+        description="Use the folder button to create a checklist."
+      />
+    )
+  }
 
-      {checklists.length > 0 && (
-        <div className="chips-scroll" role="group" aria-label="Filter by checklist">
-          <button
-            type="button"
-            className={`chip-chip ${listFilter === 'all' ? 'chip-chip--active' : ''}`}
-            onClick={() => setListFilter('all')}
-            aria-pressed={listFilter === 'all'}
-          >
-            All lists
-          </button>
-          {checklists.map((list) => (
-            <button
-              key={list.id}
-              type="button"
-              className={`chip-chip ${listFilter === list.id ? 'chip-chip--active' : ''}`}
-              onClick={() => setListFilter(list.id)}
-              aria-pressed={listFilter === list.id}
-            >
-              {list.name}
-            </button>
-          ))}
-        </div>
-      )}
-
-      <div className="segmented" role="tablist" aria-label="Filter tasks by status">
-        {(['all', 'pending', 'completed'] as const).map((status) => (
-          <button
-            key={status}
-            type="button"
-            role="tab"
-            aria-selected={statusFilter === status}
-            className={`segmented-btn ${statusFilter === status ? 'segmented-btn--active' : ''}`}
-            onClick={() => setStatusFilter(status)}
-          >
-            {status === 'all' ? 'All' : status === 'pending' ? 'Pending' : 'Completed'}
-          </button>
-        ))}
-      </div>
-
-      {visibleTasks.length === 0 ? (
-        <EmptyState
-          icon={<TasksIcon size={30} />}
-          title={
-            tasks.length === 0
-              ? 'Nothing on your list'
-              : statusFilter === 'completed'
-                ? 'No completed tasks'
-                : 'Nothing pending here'
-          }
-          description={
-            tasks.length === 0
-              ? 'Create checklists and track your day, one task at a time.'
-              : 'Try another filter or add a new task.'
-          }
-          action={
-            tasks.length === 0 ? (
-              <button className="btn btn--primary" type="button" onClick={() => openEditor(null)}>
-                <PlusIcon size={17} /> Add task
+  return (
+    <div className="screen" ref={screenRef}>
+      {selectedTask ? (
+        <>
+          <Header
+            left={<NavBack label="Tasks" onClick={() => setSelectedTaskId(null)} />}
+            right={
+              <button className="tbtn" type="button" onClick={() => openEditor(selectedTask)}>
+                Edit
               </button>
-            ) : undefined
-          }
-        />
+            }
+          />
+          <main className="scroll">
+            <div className="group">
+              <TaskRow
+                task={selectedTask}
+                inDetail
+                listLabel={listName(selectedTask.checklistId)}
+                onToggle={() => toggleComplete(selectedTask)}
+                onOpen={() => setSelectedTaskId(selectedTask.id)}
+              />
+            </div>
+            <div className="group plain" style={{ marginTop: 16 }}>
+              <div className="li">
+                <span className="grow">Status</span>
+                <span className="val">{selectedTask.completed ? 'Completed' : 'Pending'}</span>
+              </div>
+              <div className="li">
+                <span className="grow">List</span>
+                <span className="val">{listName(selectedTask.checklistId)}</span>
+              </div>
+              <div className="li">
+                <span className="grow">Due date</span>
+                <span className="val">{dueDateLabel(selectedTask.dueDate).label || '—'}</span>
+              </div>
+              <div className="li">
+                <span className="grow">Priority</span>
+                <span className="val">{PRIORITY_LABEL[selectedTask.priority]}</span>
+              </div>
+            </div>
+            <button
+              className="btn btn--primary"
+              style={{ marginTop: 24 }}
+              type="button"
+              onClick={() => void toggleComplete(selectedTask)}
+            >
+              {selectedTask.completed ? <RotateCcwIcon size={20} /> : <CheckIcon size={20} />}
+              {selectedTask.completed ? 'Mark as pending' : 'Mark complete'}
+            </button>
+            <div className="group" style={{ marginTop: 12 }}>
+              <button
+                className="li danger"
+                type="button"
+                onClick={() => setDeleteTarget({ kind: 'task', task: selectedTask })}
+              >
+                <TrashIcon size={20} />
+                <span className="grow">Delete task</span>
+              </button>
+            </div>
+          </main>
+        </>
       ) : (
-        taskGroups.map((group, index) => (
-          <section
-            key={group.title}
-            className={index === 0 ? 'task-section' : 'task-section task-section--spaced'}
-          >
-            <div className="section-head">
-              <h2 className="section-title">{group.title}</h2>
-              <span className="section-count">{group.items.length}</span>
+        <>
+          <Header
+            right={
+              <>
+                <button
+                  className="ibtn"
+                  type="button"
+                  onClick={() => setListsSheet(true)}
+                  aria-label="Manage checklists"
+                  title="Manage checklists"
+                >
+                  <FolderIcon size={20} />
+                </button>
+                <button className="ibtn" type="button" onClick={lock} aria-label="Lock now">
+                  <LockIcon size={20} />
+                </button>
+              </>
+            }
+          />
+          <main className="scroll has-fab">
+            <h1 className="lt" style={{ marginBottom: 12 }}>Tasks</h1>
+            <div
+              className="seg slide"
+              role="tablist"
+              aria-label="Filter tasks"
+              style={segStyle(TASK_TABS.length, TASK_TABS.findIndex(([k]) => k === tab))}
+            >
+              {TASK_TABS.map(([k, l]) => (
+                <button
+                  key={k}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === k}
+                  onClick={() => {
+                    setTab(k)
+                    if (k !== 'lists') setListFilter('all')
+                  }}
+                  aria-pressed={tab === k}
+                >
+                  {l}
+                </button>
+              ))}
             </div>
-            <div className="card-list">
-              {group.items.map((task) => {
-                const due = dueDateLabel(task.dueDate)
-                return (
-                  <div key={task.id} className={`task-row ${task.completed ? 'task-row--done' : ''}`}>
-                    <button
-                      type="button"
-                      className={`task-check task-check--${task.priority} ${task.completed ? 'task-check--checked' : ''}`}
-                      onClick={() => void toggleComplete(task)}
-                      aria-label={task.completed ? `Unmark ${task.title}` : `Complete ${task.title}`}
-                    >
-                      {task.completed && <CheckIcon size={14} strokeWidth={2.5} />}
-                    </button>
-                    <div className="task-row-main">
-                      <span className="task-row-title">{task.title}</span>
-                      <div className="task-row-meta">
-                        {checklists.length > 1 && <span className="task-list-tag">{listName(task.checklistId)}</span>}
-                        {due.label && (
-                          <span className={`due-tag ${due.overdue ? 'due-tag--overdue' : due.today ? 'due-tag--today' : ''}`}>
-                            <CalendarIcon size={12} /> {due.label}
-                          </span>
-                        )}
-                        <span className={`priority-tag priority-tag--${task.priority}`}>
-                          <span className={`priority-dot priority-dot--${task.priority}`} />
-                          {PRIORITY_LABEL[task.priority]}
-                        </span>
-                      </div>
-                    </div>
-                    <div className="task-row-actions">
-                      <button
-                        className="icon-btn"
-                        type="button"
-                        onClick={() => openEditor(task)}
-                        aria-label={`Edit ${task.title}`}
-                      >
-                        <EditIcon size={16} />
-                      </button>
-                      <button
-                        className="icon-btn icon-btn--subtle-danger"
-                        type="button"
-                        onClick={() => setDeleteTarget({ kind: 'task', task })}
-                        aria-label={`Delete ${task.title}`}
-                      >
-                        <TrashIcon size={16} />
-                      </button>
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-          </section>
-        ))
+            {listFilter !== 'all' && (
+              <div className="chips" role="group" aria-label="Active checklist">
+                <button
+                  className="chip"
+                  type="button"
+                  onClick={() => setListFilter('all')}
+                  aria-pressed={false}
+                >
+                  All lists
+                </button>
+                <button className="chip" type="button" aria-pressed="true">
+                  {listName(listFilter)}
+                </button>
+              </div>
+            )}
+            {body}
+          </main>
+
+          <button className="fab" type="button" onClick={() => openEditor(null)} aria-label="Add task">
+            <PlusIcon size={28} />
+          </button>
+        </>
       )}
 
       <Sheet
@@ -441,95 +535,108 @@ export function TasksScreen({
         title={editing ? 'Edit task' : 'New task'}
         action={
           <button
-            className="btn btn--primary btn--sm"
+            className="tbtn strong"
             type="submit"
             form="task-form"
             disabled={saving}
           >
-            {saving ? 'Saving…' : editing ? 'Save' : 'Add'}
+            {saving ? 'Saving…' : 'Save'}
           </button>
         }
-        footer={
-          <div className="button-row">
-            {editing && (
-              <button
-                className="icon-btn icon-btn--danger"
-                type="button"
-                onClick={() => setDeleteTarget({ kind: 'task', task: editing })}
-                aria-label="Delete task"
-              >
-                <TrashIcon size={18} />
-              </button>
-            )}
-            <button className="btn btn--secondary" type="button" onClick={() => setEditorOpen(false)}>
-              Cancel
-            </button>
-            <button className="btn btn--primary" type="submit" form="task-form" disabled={saving}>
-              {saving ? 'Saving…' : editing ? 'Save changes' : 'Add task'}
-            </button>
-          </div>
-        }
       >
+        {formError && (
+          <div className="err" role="alert">
+            <CircleAlertIcon size={16} />
+            <span>{formError}</span>
+          </div>
+        )}
         <form id="task-form" className="form" onSubmit={(e) => void submit(e)}>
           <div className="field">
-            <label className="field-label" htmlFor="task-title">Task *</label>
-            <input
-              id="task-title"
-              className="input"
-              value={form.title}
-              onChange={(e) => setForm((p) => ({ ...p, title: e.target.value }))}
-              placeholder="What needs to be done?"
-              required
-              autoComplete="off"
-            />
+            <label htmlFor="task-title">Task</label>
+            <div className="input">
+              <input
+                id="task-title"
+                value={form.title}
+                onChange={(e) => setForm((p) => ({ ...p, title: e.target.value }))}
+                placeholder="What needs doing?"
+                required
+                autoComplete="off"
+              />
+            </div>
           </div>
 
           <div className="field">
-            <label className="field-label" htmlFor="task-list">Checklist</label>
-            <select
-              id="task-list"
-              className="input select"
-              value={form.checklistId}
-              onChange={(e) => setForm((p) => ({ ...p, checklistId: e.target.value }))}
-            >
-              {checklists.length === 0 && <option value="">My List (created automatically)</option>}
-              {checklists.map((c) => (
-                <option key={c.id} value={c.id}>{c.name}</option>
+            <label>List</label>
+            <div className="chips wrap">
+              {(checklists.length ? checklists : [{ id: '', name: 'My List' }]).map((l) => (
+                <button
+                  key={l.id || 'default'}
+                  className="chip"
+                  type="button"
+                  onClick={() => setForm((p) => ({ ...p, checklistId: l.id }))}
+                  aria-pressed={form.checklistId === l.id}
+                >
+                  {l.name}
+                </button>
               ))}
-            </select>
+            </div>
           </div>
 
-          <div className="field-row">
-            <div className="field">
-              <label className="field-label" htmlFor="task-due">Due date (optional)</label>
+          <div className="field">
+            <label>Priority</label>
+            <div
+              className="seg slide"
+              style={segStyle(PRIORITIES.length, PRIORITIES.indexOf(form.priority))}
+            >
+              {PRIORITIES.map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => setForm((prev) => ({ ...prev, priority: p }))}
+                  aria-pressed={form.priority === p}
+                >
+                  {PRIORITY_LABEL[p]}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="field">
+            <label>Due date</label>
+            <div className="chips wrap">
+              {([
+                ['Today', today],
+                ['Tomorrow', tomorrow],
+                ['Next week', nextWeek],
+                ['No date', ''],
+              ] as const).map(([l, v]) => (
+                <button
+                  key={l}
+                  className="chip"
+                  type="button"
+                  onClick={() => setForm((p) => ({ ...p, dueDate: v }))}
+                  aria-pressed={form.dueDate === v}
+                >
+                  {l}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="field">
+            <label htmlFor="task-due">Or choose a date</label>
+            <div className="input">
               <input
                 id="task-due"
-                className="input"
                 type="date"
                 value={form.dueDate}
                 onChange={(e) => setForm((p) => ({ ...p, dueDate: e.target.value }))}
               />
             </div>
-            <div className="field">
-              <span className="field-label">Priority</span>
-              <div className="priority-picker" role="group" aria-label="Priority">
-                {PRIORITIES.map((p) => (
-                  <button
-                    key={p}
-                    type="button"
-                    className={`priority-btn priority-btn--${p} ${form.priority === p ? 'priority-btn--active' : ''}`}
-                    onClick={() => setForm((prev) => ({ ...prev, priority: p }))}
-                    aria-pressed={form.priority === p}
-                  >
-                    {PRIORITY_LABEL[p]}
-                  </button>
-                ))}
-              </div>
-            </div>
           </div>
 
           {editing && (
-            <label className="checkbox-line">
+            <label className="checkbox-line" style={{ marginTop: 16 }}>
               <input
                 type="checkbox"
                 checked={form.completed}
@@ -540,68 +647,71 @@ export function TasksScreen({
           )}
 
           {editing && (
-            <p className="meta-dates">
+            <p className="cap" style={{ marginTop: 16, marginLeft: 4 }}>
               Created {formatShortDate(editing.createdAt)} · Updated {formatShortDate(editing.updatedAt)}
             </p>
           )}
-          {formError && <p className="form-error" role="alert">{formError}</p>}
+          <button className="btn btn--primary" style={{ marginTop: 20 }} type="submit" disabled={saving}>
+            {saving ? 'Saving…' : 'Save task'}
+          </button>
+          {editing && (
+            <button
+              className="li danger"
+              style={{ marginTop: 12, borderRadius: 16 }}
+              type="button"
+              onClick={() => setDeleteTarget({ kind: 'task', task: editing })}
+            >
+              <TrashIcon size={20} />
+              <span className="grow">Delete task</span>
+            </button>
+          )}
         </form>
       </Sheet>
 
-      <Sheet
-        open={listsSheet}
-        onClose={() => setListsSheet(false)}
-        title="Checklists"
-        subtitle="Organize tasks into multiple lists"
-      >
+      <Sheet open={listsSheet} onClose={() => setListsSheet(false)} title="Checklists">
         <form className="inline-form" onSubmit={(e) => void addChecklist(e)}>
-          <input
-            className="input"
-            value={newListName}
-            onChange={(e) => setNewListName(e.target.value)}
-            placeholder="New checklist name"
-            aria-label="New checklist name"
-            maxLength={50}
-          />
+          <div className="input">
+            <input
+              value={newListName}
+              onChange={(e) => setNewListName(e.target.value)}
+              placeholder="New checklist name"
+              aria-label="New checklist name"
+              maxLength={50}
+            />
+          </div>
           <button className="btn btn--primary" type="submit" disabled={!newListName.trim()}>
             <PlusIcon size={17} /> Add
           </button>
         </form>
 
-        <div className="card-list card-list--compact">
-          {checklists.length === 0 && <p className="hint-text">No checklists yet. Create one above.</p>}
+        <div className="group" style={{ marginTop: 16 }}>
+          {checklists.length === 0 && <div className="li sub">No checklists yet. Create one above.</div>}
           {checklists.map((list) => {
             const count = tasks.filter((t) => t.checklistId === list.id).length
             return (
-              <div key={list.id} className="list-row">
+              <div key={list.id} className="li">
                 {renamingList?.id === list.id ? (
-                  <form className="inline-form inline-form--grow" onSubmit={(e) => void saveRename(e)}>
-                    <input
-                      className="input"
-                      value={renameValue}
-                      onChange={(e) => setRenameValue(e.target.value)}
-                      autoFocus
-                      aria-label="Rename checklist"
-                      maxLength={50}
-                    />
-                    <button className="btn btn--primary btn--sm" type="submit">Save</button>
-                    <button
-                      className="btn btn--secondary btn--sm"
-                      type="button"
-                      onClick={() => setRenamingList(null)}
-                    >
-                      Cancel
-                    </button>
+                  <form className="inline-form grow" onSubmit={(e) => void saveRename(e)}>
+                    <div className="input">
+                      <input
+                        value={renameValue}
+                        onChange={(e) => setRenameValue(e.target.value)}
+                        autoFocus
+                        aria-label="Rename checklist"
+                        maxLength={50}
+                      />
+                    </div>
+                    <button className="tbtn strong" type="submit">Save</button>
                   </form>
                 ) : (
                   <>
-                    <span className="avatar avatar--blue"><FolderIcon size={17} /></span>
-                    <span className="list-row-main">
-                      <span className="list-row-title">{list.name}</span>
-                      <span className="list-row-sub">{count} {count === 1 ? 'task' : 'tasks'}</span>
+                    <span className="glyph"><FolderIcon size={17} /></span>
+                    <span className="grow">
+                      <span className="trunc">{list.name}</span>
+                      <span className="trunc cap">{count} {count === 1 ? 'task' : 'tasks'}</span>
                     </span>
                     <button
-                      className="icon-btn"
+                      className="ibtn"
                       type="button"
                       onClick={() => {
                         setRenamingList(list)
@@ -609,15 +719,15 @@ export function TasksScreen({
                       }}
                       aria-label={`Rename ${list.name}`}
                     >
-                      <EditIcon size={16} />
+                      <EditIcon size={18} />
                     </button>
                     <button
-                      className="icon-btn icon-btn--subtle-danger"
+                      className="ibtn"
                       type="button"
                       onClick={() => setDeleteTarget({ kind: 'checklist', list })}
                       aria-label={`Delete ${list.name}`}
                     >
-                      <TrashIcon size={16} />
+                      <TrashIcon size={18} />
                     </button>
                   </>
                 )}
@@ -629,15 +739,9 @@ export function TasksScreen({
 
       <ConfirmDialog
         open={deleteTarget !== null}
-        title={deleteTarget?.kind === 'checklist' ? 'Delete checklist?' : 'Delete task?'}
-        message={
-          deleteTarget?.kind === 'task'
-            ? `“${deleteTarget.task.title}” will be permanently deleted.`
-            : deleteTarget?.kind === 'checklist'
-              ? `“${deleteTarget.list.name}” and all tasks inside it will be permanently deleted. This cannot be undone.`
-              : ''
-        }
-        confirmLabel="Delete"
+        title={deleteTarget?.kind === 'checklist' ? 'Delete this checklist?' : 'Delete this task?'}
+        message="This cannot be undone."
+        confirmLabel={deleteTarget?.kind === 'checklist' ? 'Delete checklist' : 'Delete task'}
         danger
         onConfirm={confirmDelete}
         onCancel={() => setDeleteTarget(null)}
