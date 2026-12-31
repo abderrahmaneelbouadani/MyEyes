@@ -7,10 +7,11 @@
    ============================================================ */
 
 :root {
+  --ui-scale: 1;
   --safe-top: calc(env(safe-area-inset-top, 0px) / var(--ui-scale, 1));
   --safe-bottom: calc(env(safe-area-inset-bottom, 0px) / var(--ui-scale, 1));
-  --ui-scale: 1;
-  --vv-height: 100dvh;
+  --app-height: calc(100dvh / var(--ui-scale, 1));
+  --vv-height: calc(100dvh / var(--ui-scale, 1));
   --vv-top: 0px;
   --vv-keyboard: 0px;
 }
@@ -19,11 +20,42 @@ html,
 body {
   height: 100%;
   overflow: hidden;
+  overscroll-behavior: none;
+}
+
+html {
+  background: var(--bg);
+}
+
+/* Fallback for the unpaintable bottom strip on affected iOS standalone builds:
+   match the tab bar surface behind the filled app shell. */
+html:has(.app-shell) {
+  background: var(--bar-solid, var(--bar));
 }
 
 #root {
+  width: 100%;
+  height: 100%;
   transform-origin: top left;
   overflow: hidden;
+}
+
+/* Installed iOS web apps launch one status-bar short when sized from 100dvh.
+   A 100vh document makes iOS grow the web view to the full screen. */
+@media (display-mode: standalone), (display-mode: fullscreen) {
+  html,
+  body {
+    height: 100vh;
+  }
+
+  :root {
+    --app-height: calc(100vh / var(--ui-scale, 1));
+    --vv-height: calc(100vh / var(--ui-scale, 1));
+  }
+
+  #root {
+    height: 100vh;
+  }
 }
 
 * {
@@ -31,11 +63,6 @@ body {
   margin: 0;
   padding: 0;
   -webkit-tap-highlight-color: transparent;
-}
-
-html,
-body {
-  height: 100%;
 }
 
 body {
@@ -117,7 +144,7 @@ svg.i.lg {
   flex-direction: column;
   width: 100%;
   max-width: 430px;
-  height: var(--vv-height, 100dvh);
+  height: var(--app-height, 100dvh);
   min-height: 0;
   margin: 0 auto;
   padding-top: var(--safe-top);
@@ -1983,7 +2010,7 @@ input[type='range'],
   isolation: isolate;
   width: 100%;
   max-width: 430px;
-  height: var(--vv-height, 100dvh);
+  height: var(--app-height, 100dvh);
   min-height: 0;
   margin: 0 auto;
   background: var(--bg);

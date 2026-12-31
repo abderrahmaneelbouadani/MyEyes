@@ -1,6 +1,6 @@
 /* MyEyes offline service worker — no external requests, no tracking. */
-const CACHE_NAME = 'myeyes-static-v1.9.3'
-const BUILD_TAG = '2026-12-31b'
+const CACHE_NAME = 'myeyes-static-v1.9.4'
+const BUILD_TAG = '2026-12-31c'
 const BASE = self.registration.scope
 
 const CORE_ASSETS = [
