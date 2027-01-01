@@ -2132,6 +2132,68 @@ input[type='range'],
   transform: translateY(-10px) scale(0.96);
 }
 
+.password-field {
+  position: relative;
+}
+
+.password-input-masked {
+  color: transparent;
+  caret-color: transparent;
+}
+
+.password-input-masked::selection {
+  color: transparent;
+  background: transparent;
+}
+
+.password-input-masked::placeholder {
+  color: var(--text-2);
+}
+
+.password-mask {
+  position: absolute;
+  left: var(--s4);
+  right: 56px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  overflow: hidden;
+  pointer-events: none;
+  color: var(--text);
+  font-size: 17px;
+  line-height: 22px;
+  letter-spacing: 0.09em;
+}
+
+.password-mask-bullets {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.password-caret {
+  flex: none;
+  width: 2px;
+  height: 21px;
+  margin-left: 1px;
+  border-radius: 1px;
+  background: var(--accent);
+  animation: password-caret-blink 1.05s steps(1, end) infinite;
+}
+
+@keyframes password-caret-blink {
+  0%,
+  50% {
+    opacity: 1;
+  }
+  51%,
+  100% {
+    opacity: 0;
+  }
+}
+
 .lock-eye-mark.splash-target-hidden {
   visibility: hidden;
 }

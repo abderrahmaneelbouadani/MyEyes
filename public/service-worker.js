@@ -1,6 +1,6 @@
 /* MyEyes offline service worker — no external requests, no tracking. */
-const CACHE_NAME = 'myeyes-static-v1.9.6'
-const BUILD_TAG = '2027-01-01b'
+const CACHE_NAME = 'myeyes-static-v1.10.1'
+const BUILD_TAG = '2027-01-01g'
 const BASE = self.registration.scope
 
 const CORE_ASSETS = [
@@ -89,7 +89,7 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       (async () => {
         try {
-          const fresh = await fetch(req)
+          const fresh = await fetch(req, { cache: 'no-store' })
           if (fresh.ok) {
             const cache = await caches.open(CACHE_NAME)
             const htmlText = await fresh.clone().text()

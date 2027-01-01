@@ -173,7 +173,18 @@ export async function registerPasskey(masterPassword: string): Promise<string> {
   }
 }
 
+let passkeyUnlockArmedUntil = 0
+
+/** Arm unlock only for a direct Face ID button press. */
+export function armPasskeyUnlock(): void {
+  passkeyUnlockArmedUntil = Date.now() + 15_000
+}
+
 export async function unlockWithPasskey(): Promise<VaultSession> {
+  if (Date.now() > passkeyUnlockArmedUntil) {
+    throw new Error('Tap Use Face ID to unlock with a passkey')
+  }
+  passkeyUnlockArmedUntil = 0
   const wrap = await getPasskeyWrap()
   if (!wrap) throw new Error('No passkey is configured for this vault')
 

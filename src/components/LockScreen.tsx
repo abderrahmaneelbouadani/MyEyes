@@ -1,5 +1,6 @@
 import { useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
 import { useVault } from '../context/VaultContext'
+import { armPasskeyUnlock } from '../lib/passkey'
 import { ConfirmDialog } from './ConfirmDialog'
 import { StrengthMeter } from './Rows'
 import {
@@ -54,6 +55,9 @@ export function LockScreen({
     </span>
   )
 
+  // Keep the unlock field invisible to iOS Password AutoFill / passkey
+  // heuristics: no password type, no secure-text CSS, neutral id, and a
+  // custom visual mask rendered next to the real text input.
   const pwField = (
     label: string,
     id: string,
@@ -64,16 +68,31 @@ export function LockScreen({
   ) => (
     <div className={`field${error ? ' bad' : ''}`}>
       <label htmlFor={id}>{label}</label>
-      <div className="input">
+      <div className="input password-field">
         <input
           id={id}
-          type={reveal ? 'text' : 'password'}
+          type="text"
+          className={!reveal ? 'password-input-masked' : undefined}
           value={value}
           onChange={(e) => setValue(e.target.value)}
           placeholder={placeholder}
           autoComplete="off"
           autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          inputMode="text"
+          data-form-type="other"
+          data-lpignore="true"
+          data-1p-ignore="true"
         />
+        {!reveal && (
+          <span className="password-mask" aria-hidden="true">
+            <span className="password-mask-bullets">
+              {'•'.repeat(Math.min(value.length, 32))}
+            </span>
+            {value ? <span className="password-caret" /> : null}
+          </span>
+        )}
         <button
           className="ibtn"
           type="button"
@@ -121,6 +140,13 @@ export function LockScreen({
     } finally {
       setBusy(false)
     }
+  }
+
+  const handleFaceIdPress = () => {
+    setError('')
+    setFaceView(true)
+    armPasskeyUnlock()
+    void handlePasskey()
   }
 
   const handleCreate = (e: FormEvent) => {
@@ -216,7 +242,10 @@ export function LockScreen({
             <button
               className="btn btn--primary"
               type="button"
-              onClick={() => void handlePasskey()}
+              onClick={() => {
+                armPasskeyUnlock()
+                void handlePasskey()
+              }}
               disabled={busy}
             >
               {busy ? (
@@ -249,8 +278,8 @@ export function LockScreen({
         {mark}
         <h2 className="t2 center" style={{ marginTop: 16 }}>Welcome back</h2>
         <p className="sub center">Enter your Master Password to unlock.</p>
-        <form className="lock-form" onSubmit={(e) => void handleUnlock(e)}>
-          {pwField('Master Password', 'unlock-password', 'Master Password', password, setPassword)}
+        <form className="lock-form" autoComplete="off" onSubmit={(e) => void handleUnlock(e)}>
+          {pwField('Master Password', 'unlock-key', 'Enter your key', password, setPassword)}
           <div className="stack" style={{ marginTop: 16 }}>
             <button className="btn btn--primary" type="submit" disabled={!password || busy}>
               {busy ? <><LoaderIcon size={20} className="spin" />Unlocking…</> : <><LockOpenIcon size={20} />Unlock</>}
@@ -259,10 +288,7 @@ export function LockScreen({
               <button
                 className="btn btn--secondary"
                 type="button"
-                onClick={() => {
-                  setError('')
-                  setFaceView(true)
-                }}
+                onClick={handleFaceIdPress}
                 disabled={busy}
               >
                 <FaceIdIcon size={20} />Use Face ID
@@ -450,7 +476,7 @@ export function LockScreen({
       </p>
       {step === 'create' ? (
         <form className="lock-form lock-form--grow" onSubmit={handleCreate}>
-          {pwField('New Master Password', 'setup-password', 'At least 8 characters', password, setPassword)}
+          {pwField('New Master Password', 'setup-key', 'At least 8 characters', password, setPassword)}
           <StrengthMeter password={password} />
           <div className="banner warn">
             <WarningIcon size={20} />
@@ -466,7 +492,7 @@ export function LockScreen({
         </form>
       ) : (
         <form className="lock-form lock-form--grow" onSubmit={(e) => void handleSetup(e)}>
-          {pwField('Confirm password', 'setup-confirm', 'Repeat your password', confirm, setConfirm)}
+          {pwField('Confirm password', 'setup-key-confirm', 'Repeat your key', confirm, setConfirm)}
           <div className="spacer" />
           <button className="btn btn--primary" type="submit" disabled={!confirm || busy}>
             {busy ? <><LoaderIcon size={20} className="spin" />Creating vault…</> : <><KeyIcon size={20} />Create vault</>}
