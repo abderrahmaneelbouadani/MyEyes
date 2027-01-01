@@ -18,7 +18,13 @@ import {
 
 type SetupStep = 'welcome' | 'create' | 'confirm' | 'restore'
 
-export function LockScreen({ isSetup }: { isSetup: boolean }) {
+export function LockScreen({
+  isSetup,
+  hideWelcomeMark = false,
+}: {
+  isSetup: boolean
+  hideWelcomeMark?: boolean
+}) {
   const { setup, unlockPassword, unlockPasskey, restoreBackup, clearAllLocalData, passkeyEnabled } =
     useVault()
   const [password, setPassword] = useState('')
@@ -40,7 +46,10 @@ export function LockScreen({ isSetup }: { isSetup: boolean }) {
   const [restoreReveal, setRestoreReveal] = useState(false)
 
   const mark = (
-    <span className="mark" style={{ width: 88, height: 88, display: 'block', margin: '0 auto' }}>
+    <span
+      className={`mark lock-eye-mark${hideWelcomeMark ? ' splash-target-hidden' : ''}`}
+      style={{ width: 88, height: 88, display: 'block', margin: '0 auto' }}
+    >
       <BrandEyeIcon size={88} />
     </span>
   )

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ThemeProvider } from './context/ThemeContext'
 import { ToastProvider } from './context/ToastContext'
 import { VaultProvider, useVault } from './context/VaultContext'
@@ -13,6 +13,68 @@ import { TasksScreen } from './screens/TasksScreen'
 import { SettingsScreen } from './screens/SettingsScreen'
 import type { TabId, VaultRecord } from './types'
 
+type SplashPhase = 'showing' | 'exiting' | 'done'
+
+/** Brand splash whose eye glides into the Welcome back logo before the overlay clears. */
+function SplashOverlay({
+  exiting,
+  targetSelector,
+  onDone,
+}: {
+  exiting: boolean
+  targetSelector: string | null
+  onDone: () => void
+}) {
+  const logoRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!exiting) return
+    const reduced = prefersReducedMotion()
+    const logo = logoRef.current
+    const target = targetSelector
+      ? document.querySelector<HTMLElement>(targetSelector)
+      : null
+
+    if (!reduced && logo && target) {
+      const from = logo.getBoundingClientRect()
+      const to = target.getBoundingClientRect()
+      if (from.width > 0 && to.width > 0) {
+        const rootScale = from.width / (logo.offsetWidth || from.width)
+        const dx = (to.left + to.width / 2 - (from.left + from.width / 2)) / rootScale
+        const dy = (to.top + to.height / 2 - (from.top + from.height / 2)) / rootScale
+        const scale = to.width / from.width
+        logo.animate(
+          [
+            { transform: 'translate(0, 0) scale(1)' },
+            { transform: `translate(${dx}px, ${dy}px) scale(${scale})` },
+          ],
+          {
+            duration: 720,
+            easing: 'cubic-bezier(0.22, 0.9, 0.24, 1)',
+            fill: 'forwards',
+          },
+        )
+      }
+    }
+
+    const timer = window.setTimeout(onDone, reduced ? 0 : 760)
+    return () => window.clearTimeout(timer)
+  }, [exiting, targetSelector, onDone])
+
+  return (
+    <div
+      className={`auth splash splash-overlay${exiting ? ' is-exiting' : ''}`}
+      aria-hidden={exiting || undefined}
+    >
+      <div className="splash-logo" ref={logoRef}>
+        <BrandEyeIcon size={120} className="mark" />
+      </div>
+      <h1 className="lt splash-title" style={{ marginTop: 20 }}>MyEyes</h1>
+      <p className="sub splash-sub">Your private space</p>
+    </div>
+  )
+}
+
 function VaultApp() {
   const { status } = useVault()
   const [activeTab, setActiveTab] = useState<TabId>('home')
@@ -22,17 +84,25 @@ function VaultApp() {
     notes: 0,
     tasks: 0,
   })
-  const [splashDone, setSplashDone] = useState(false)
+  const [minElapsed, setMinElapsed] = useState(() => prefersReducedMotion())
+  const [splashPhase, setSplashPhase] = useState<SplashPhase>(() =>
+    prefersReducedMotion() ? 'done' : 'showing',
+  )
+  const finishSplash = useCallback(() => setSplashPhase('done'), [])
 
   // Let the full splash logo animation play before revealing the vault.
   useEffect(() => {
-    if (prefersReducedMotion()) {
-      setSplashDone(true)
-      return
-    }
-    const timer = window.setTimeout(() => setSplashDone(true), 1400)
+    if (minElapsed) return
+    const timer = window.setTimeout(() => setMinElapsed(true), 1400)
     return () => window.clearTimeout(timer)
-  }, [])
+  }, [minElapsed])
+
+  // Once the vault state is ready, glide the splash eye into its destination.
+  useEffect(() => {
+    if (splashPhase !== 'showing' || !minElapsed || status === 'loading') return
+    const timer = window.setTimeout(() => setSplashPhase('exiting'), 0)
+    return () => window.clearTimeout(timer)
+  }, [minElapsed, splashPhase, status])
 
   const consumeFocus = () => setFocusRecord(null)
 
@@ -63,60 +133,73 @@ function VaultApp() {
     setCreateSignals((s) => (s[kind] ? { ...s, [kind]: 0 } : s))
   }
 
-  if (status === 'loading' || !splashDone) {
-    return (
-      <div className="auth splash">
-        <BrandEyeIcon size={120} className="mark" />
-        <h1 className="lt" style={{ marginTop: 20 }}>MyEyes</h1>
-        <p className="sub">Your private space</p>
-      </div>
-    )
+  const exiting = splashPhase === 'exiting'
+  const showSplash = splashPhase !== 'done'
+
+  if (status === 'loading') {
+    return <SplashOverlay exiting={false} targetSelector={null} onDone={finishSplash} />
   }
 
   if (status === 'setup' || status === 'locked') {
-    return <LockScreen isSetup={status === 'setup'} />
+    return (
+      <>
+        <LockScreen isSetup={status === 'setup'} hideWelcomeMark={exiting} />
+        {showSplash && (
+          <SplashOverlay
+            exiting={exiting}
+            targetSelector=".lock-eye-mark"
+            onDone={finishSplash}
+          />
+        )}
+      </>
+    )
   }
 
   return (
-    <div className="app-shell">
-      <main className="app-main" id="main-content">
-        {activeTab === 'home' && (
-          <HomeScreen
-            onNavigate={setActiveTab}
-            onOpenRecord={openRecord}
-            onAddPassword={addPassword}
-            onAddNote={addNote}
-            onAddTask={addTask}
-          />
-        )}
-        {activeTab === 'passwords' && (
-          <PasswordsScreen
-            createRequest={createSignals.passwords}
-            focusRecord={focusRecord}
-            onConsumeFocus={consumeFocus}
-            onConsumeCreate={() => consumeCreate('passwords')}
-          />
-        )}
-        {activeTab === 'notes' && (
-          <NotesScreen
-            createRequest={createSignals.notes}
-            focusRecord={focusRecord}
-            onConsumeFocus={consumeFocus}
-            onConsumeCreate={() => consumeCreate('notes')}
-          />
-        )}
-        {activeTab === 'tasks' && (
-          <TasksScreen
-            createRequest={createSignals.tasks}
-            focusRecord={focusRecord}
-            onConsumeFocus={consumeFocus}
-            onConsumeCreate={() => consumeCreate('tasks')}
-          />
-        )}
-        {activeTab === 'settings' && <SettingsScreen />}
-      </main>
-      <BottomNav active={activeTab} onSelect={setActiveTab} />
-    </div>
+    <>
+      <div className="app-shell">
+        <main className="app-main" id="main-content">
+          {activeTab === 'home' && (
+            <HomeScreen
+              onNavigate={setActiveTab}
+              onOpenRecord={openRecord}
+              onAddPassword={addPassword}
+              onAddNote={addNote}
+              onAddTask={addTask}
+            />
+          )}
+          {activeTab === 'passwords' && (
+            <PasswordsScreen
+              createRequest={createSignals.passwords}
+              focusRecord={focusRecord}
+              onConsumeFocus={consumeFocus}
+              onConsumeCreate={() => consumeCreate('passwords')}
+            />
+          )}
+          {activeTab === 'notes' && (
+            <NotesScreen
+              createRequest={createSignals.notes}
+              focusRecord={focusRecord}
+              onConsumeFocus={consumeFocus}
+              onConsumeCreate={() => consumeCreate('notes')}
+            />
+          )}
+          {activeTab === 'tasks' && (
+            <TasksScreen
+              createRequest={createSignals.tasks}
+              focusRecord={focusRecord}
+              onConsumeFocus={consumeFocus}
+              onConsumeCreate={() => consumeCreate('tasks')}
+            />
+          )}
+          {activeTab === 'settings' && <SettingsScreen />}
+        </main>
+        <BottomNav active={activeTab} onSelect={setActiveTab} />
+      </div>
+      {showSplash && (
+        <SplashOverlay exiting={exiting} targetSelector={null} onDone={finishSplash} />
+      )}
+    </>
   )
 }
 

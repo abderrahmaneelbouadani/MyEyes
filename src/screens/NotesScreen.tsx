@@ -37,7 +37,6 @@ import {
   BoldIcon,
   BriefcaseIcon,
   ChecklistIcon,
-  ChevronLeftIcon,
   ChevronRightIcon,
   CircleAlertIcon,
   ClearFormatIcon,
@@ -1065,17 +1064,6 @@ export function NotesScreen({
   return (
     <div className="screen notes-list-screen" ref={screenRef}>
       <Header
-        left={
-          <button
-            className="ibtn notes-back"
-            type="button"
-            onClick={() => setCategoriesOpen(true)}
-            aria-label="Browse note categories"
-          >
-            <ChevronLeftIcon size={26} />
-          </button>
-        }
-        title="Notes"
         right={
           <button
             className="ibtn"
@@ -1088,24 +1076,20 @@ export function NotesScreen({
         }
       />
       <main className="scroll notes-scroll" ref={scrollRef}>
-        {category !== 'All' && (
-          <div className="notes-filter-row">
+        <h1 className="lt notes-title">Notes</h1>
+        <div className="chips notes-categories" role="group" aria-label="Filter by category">
+          {(['All', ...NOTE_CATEGORIES] as const).map((c) => (
             <button
-              className="notes-filter-chip"
+              key={c}
+              className="chip"
               type="button"
-              onClick={() => setCategory('All')}
-              aria-label={`Clear ${category} filter`}
+              onClick={() => setCategory(c)}
+              aria-pressed={category === c}
             >
-              <FolderIcon size={14} />
-              <span>{category}</span>
-              <XIcon size={14} />
+              {c}
             </button>
-            <span className="cap">
-              {notes.filter((n) => n.category === category).length}{' '}
-              {notes.filter((n) => n.category === category).length === 1 ? 'note' : 'notes'}
-            </span>
-          </div>
-        )}
+          ))}
+        </div>
 
         {filtered.length === 0 ? (
           notes.length === 0 ? (
