@@ -160,7 +160,7 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     const swUrl = `${import.meta.env.BASE_URL}service-worker.js`
     navigator.serviceWorker
-      .register(swUrl)
+      .register(swUrl, { updateViaCache: 'none' })
       .then((reg) => {
         void reg.update()
         if (reg.waiting) reg.waiting.postMessage({ type: 'MYEYES_SKIP_WAITING' })

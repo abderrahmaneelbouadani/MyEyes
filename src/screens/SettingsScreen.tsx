@@ -38,7 +38,7 @@ import {
 } from '../components/Icons'
 
 const APP_VERSION = '1.0.1'
-const BUILD_TAG = '2027-01-01g'
+const BUILD_TAG = '2027-01-01h'
 
 type SubPage = 'appearance' | 'privacy' | 'backup' | 'storage' | 'about'
 

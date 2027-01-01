@@ -36,6 +36,7 @@ export function LockScreen({
   const [showReset, setShowReset] = useState(false)
   const [step, setStep] = useState<SetupStep>('welcome')
   const [faceView, setFaceView] = useState(false)
+  const [unlockActive, setUnlockActive] = useState(false)
 
   // Restore-from-backup state
   const fileRef = useRef<HTMLInputElement>(null)
@@ -65,6 +66,7 @@ export function LockScreen({
     value: string,
     setValue: (v: string) => void,
     extra?: ReactNode,
+    autoFocus = false,
   ) => (
     <div className={`field${error ? ' bad' : ''}`}>
       <label htmlFor={id}>{label}</label>
@@ -81,6 +83,7 @@ export function LockScreen({
           autoCorrect="off"
           spellCheck={false}
           inputMode="text"
+          autoFocus={autoFocus}
           data-form-type="other"
           data-lpignore="true"
           data-1p-ignore="true"
@@ -279,7 +282,23 @@ export function LockScreen({
         <h2 className="t2 center" style={{ marginTop: 16 }}>Welcome back</h2>
         <p className="sub center">Enter your Master Password to unlock.</p>
         <form className="lock-form" autoComplete="off" onSubmit={(e) => void handleUnlock(e)}>
-          {pwField('Master Password', 'unlock-key', 'Enter your key', password, setPassword)}
+          {unlockActive ? (
+            pwField('Master Password', 'unlock-key', 'Enter your key', password, setPassword, undefined, true)
+          ) : (
+            <div className="field">
+              <div className="field-label">Master Password</div>
+              <button
+                className="input password-trigger"
+                type="button"
+                onClick={() => setUnlockActive(true)}
+              >
+                <span className="password-trigger-placeholder">Enter your key</span>
+                <span className="ibtn" aria-hidden="true">
+                  <EyeIcon size={20} />
+                </span>
+              </button>
+            </div>
+          )}
           <div className="stack" style={{ marginTop: 16 }}>
             <button className="btn btn--primary" type="submit" disabled={!password || busy}>
               {busy ? <><LoaderIcon size={20} className="spin" />Unlocking…</> : <><LockOpenIcon size={20} />Unlock</>}
