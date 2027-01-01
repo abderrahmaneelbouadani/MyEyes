@@ -199,6 +199,25 @@ export async function encryptRecord(
   return { id: record.id, sealed }
 }
 
+function isNoteImage(value: unknown): boolean {
+  if (!value || typeof value !== 'object') return false
+  const image = value as Record<string, unknown>
+  return (
+    typeof image.id === 'string' &&
+    image.id.length > 0 &&
+    typeof image.dataUrl === 'string' &&
+    /^data:image\/(?:png|jpe?g|webp);base64,[A-Za-z0-9+/=]+$/.test(image.dataUrl) &&
+    typeof image.width === 'number' &&
+    Number.isFinite(image.width) &&
+    image.width >= 0 &&
+    typeof image.height === 'number' &&
+    Number.isFinite(image.height) &&
+    image.height >= 0 &&
+    typeof image.createdAt === 'number' &&
+    Number.isFinite(image.createdAt)
+  )
+}
+
 export function isVaultRecord(value: unknown): value is VaultRecord {
   if (!value || typeof value !== 'object') return false
   const r = value as Record<string, unknown>
@@ -208,7 +227,12 @@ export function isVaultRecord(value: unknown): value is VaultRecord {
     case 'password':
       return typeof r.name === 'string' && typeof r.password === 'string'
     case 'note':
-      return typeof r.title === 'string' && typeof r.content === 'string'
+      if (typeof r.title !== 'string' || typeof r.content !== 'string') return false
+      if (r.richContent !== undefined && typeof r.richContent !== 'string') return false
+      if (r.images !== undefined && (!Array.isArray(r.images) || !r.images.every(isNoteImage))) {
+        return false
+      }
+      return true
     case 'checklist':
       return typeof r.name === 'string'
     case 'task':

@@ -23,6 +23,54 @@ export function formatShortDate(ts: number): string {
   }).format(new Date(ts))
 }
 
+function sameLocalDay(a: Date, b: Date): boolean {
+  return (
+    a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate()
+  )
+}
+
+/** Time of day used in the Notes list (for example "10:42 AM"). */
+export function formatNoteTime(ts: number): string {
+  return new Intl.DateTimeFormat(undefined, {
+    hour: 'numeric',
+    minute: '2-digit',
+  }).format(new Date(ts))
+}
+
+/**
+ * Date and time label shown on every note row, e.g. "Today, 10:42 AM",
+ * "Yesterday, 4:15 PM" or "Dec 20, 4:15 PM".
+ */
+export function formatNoteListDate(ts: number, now: number = Date.now()): string {
+  const date = new Date(ts)
+  const current = new Date(now)
+  const time = formatNoteTime(ts)
+  if (sameLocalDay(date, current)) return `Today, ${time}`
+  const yesterday = new Date(current.getFullYear(), current.getMonth(), current.getDate() - 1)
+  if (sameLocalDay(date, yesterday)) return `Yesterday, ${time}`
+  const sameYear = date.getFullYear() === current.getFullYear()
+  const day = new Intl.DateTimeFormat(undefined, {
+    month: 'short',
+    day: 'numeric',
+    ...(sameYear ? {} : { year: 'numeric' }),
+  }).format(date)
+  return `${day}, ${time}`
+}
+
+/** Full, unambiguous timestamp for note detail and editor metadata. */
+export function formatFullDateTime(ts: number): string {
+  return new Intl.DateTimeFormat(undefined, {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  }).format(new Date(ts))
+}
+
 export function formatDateTime(ts: number): string {
   return new Intl.DateTimeFormat(undefined, {
     month: 'short',

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { estimatePasswordStrength } from '../lib/generator'
-import { dueDateLabel, formatShortDate } from '../lib/format'
+import { dueDateLabel, formatNoteListDate } from '../lib/format'
+import { notePreviewText } from '../lib/noteRichText'
 import { SOCIAL_SERVICES } from '../lib/social'
 import type { Note, PasswordEntry, Task } from '../types'
 import {
@@ -149,9 +150,9 @@ export function NoteCard({
           </span>
         )}
       </span>
-      <span className="p">{showPreview ? note.content || 'Empty note' : 'Preview hidden'}</span>
+      <span className="p">{showPreview ? notePreviewText(note) : 'Preview hidden'}</span>
       <span className="cap">
-        {note.category} · Edited {formatShortDate(note.updatedAt)}
+        {note.category} · {formatNoteListDate(note.updatedAt)}
       </span>
     </button>
   )

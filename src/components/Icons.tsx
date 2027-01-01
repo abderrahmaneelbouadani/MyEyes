@@ -5,6 +5,7 @@
 import { useId, type ComponentType } from 'react'
 import {
   ArrowLeft,
+  Bold,
   Calendar,
   Check,
   ChevronDown,
@@ -23,12 +24,17 @@ import {
   Folder,
   Hand,
   HardDrive,
+  Heading2,
   Home,
+  ImagePlus,
   Info,
+  Italic,
   KeyRound,
   LayoutGrid,
   Lightbulb,
   List,
+  ListChecks,
+  ListOrdered,
   ListPlus,
   LoaderCircle,
   Lock,
@@ -42,6 +48,7 @@ import {
   Plane,
   Plus,
   RefreshCw,
+  RemoveFormatting,
   RotateCcw,
   ScanFace,
   Search,
@@ -53,10 +60,12 @@ import {
   Sparkles,
   SquareCheck,
   SquarePen,
+  Strikethrough,
   Sun,
   Timer,
   Trash2,
   TriangleAlert,
+  Underline,
   Upload,
   UserRound,
   WandSparkles,
@@ -183,3 +192,12 @@ export const LightbulbIcon = outline(Lightbulb)
 export const UserRoundIcon = outline(UserRound)
 export const SquareCheckIcon = outline(SquareCheck)
 export const LoaderIcon = outline(LoaderCircle)
+export const BoldIcon = outline(Bold)
+export const ItalicIcon = outline(Italic)
+export const UnderlineIcon = outline(Underline)
+export const StrikethroughIcon = outline(Strikethrough)
+export const HeadingIcon = outline(Heading2)
+export const ListOrderedIcon = outline(ListOrdered)
+export const ChecklistIcon = outline(ListChecks)
+export const ImagePlusIcon = outline(ImagePlus)
+export const ClearFormatIcon = outline(RemoveFormatting)

@@ -21,6 +21,7 @@ import {
 import {
   changeMasterPassword,
   getVaultMeta,
+  isVaultRecord,
   listRecords,
   putVaultRecord,
   removeVaultRecord,
@@ -194,7 +195,145 @@ describe('encrypted CRUD', () => {
   })
 })
 
+describe('note record validation', () => {
+  const baseNote: Note = {
+    id: 'note-rich',
+    kind: 'note',
+    title: 'Trip plan',
+    content: 'Day 1',
+    category: 'Personal',
+    pinned: false,
+    createdAt: 1,
+    updatedAt: 2,
+  }
+
+  it('accepts legacy notes with only plain text', () => {
+    expect(isVaultRecord(baseNote)).toBe(true)
+  })
+
+  it('accepts sanitized rich text and embedded image data URLs', () => {
+    expect(
+      isVaultRecord({
+        ...baseNote,
+        richContent: '<h2>Day 1</h2><div><u>Pack light</u></div>',
+        images: [
+          {
+            id: 'img-1',
+            dataUrl: 'data:image/webp;base64,UklGRh4AAABXRUJQ',
+            width: 640,
+            height: 420,
+            createdAt: 3,
+          },
+        ],
+      }),
+    ).toBe(true)
+  })
+
+  it('rejects malformed rich content, external image URLs, and missing images', () => {
+    expect(isVaultRecord({ ...baseNote, richContent: 42 })).toBe(false)
+    expect(isVaultRecord({ ...baseNote, images: 'not-an-array' })).toBe(false)
+    expect(
+      isVaultRecord({
+        ...baseNote,
+        images: [
+          {
+            id: 'img-remote',
+            dataUrl: 'https://example.com/tracker.jpg',
+            width: 10,
+            height: 10,
+            createdAt: 3,
+          },
+        ],
+      }),
+    ).toBe(false)
+    expect(
+      isVaultRecord({
+        ...baseNote,
+        images: [
+          {
+            id: '',
+            dataUrl: 'data:image/png;base64,AAAA',
+            width: 10,
+            height: 10,
+            createdAt: 3,
+          },
+        ],
+      }),
+    ).toBe(false)
+    expect(
+      isVaultRecord({
+        ...baseNote,
+        images: [
+          {
+            dataUrl: 'data:image/png;base64,AAAA',
+            width: 10,
+            height: 10,
+            createdAt: 3,
+          },
+        ],
+      }),
+    ).toBe(false)
+  })
+})
+
 describe('encrypted backup and recovery', () => {
+  it('round-trips rich notes with encrypted photos and keeps legacy notes compatible', async () => {
+    const session = await setupVault(MASTER)
+    const now = Date.now()
+    const richNote: Note = {
+      id: 'note-rich',
+      kind: 'note',
+      title: 'Trip plan',
+      content: 'Day 1 · Pack light',
+      richContent: '<h2>Day 1</h2><div><strong>Pack</strong> <u>light</u></div>',
+      images: [
+        {
+          id: 'img-1',
+          dataUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAAB',
+          width: 1,
+          height: 1,
+          createdAt: now,
+        },
+      ],
+      category: 'Personal',
+      pinned: true,
+      createdAt: now,
+      updatedAt: now,
+    }
+    const legacyNote: Note = {
+      id: 'note-legacy',
+      kind: 'note',
+      title: 'Legacy note',
+      content: 'Plain text from an older version',
+      category: 'Work',
+      pinned: false,
+      createdAt: now - 1000,
+      updatedAt: now - 1000,
+    }
+    await putVaultRecord(richNote, session)
+    await putVaultRecord(legacyNote, session)
+
+    const backupText = await createBackup({
+      masterPassword: MASTER,
+      backupPassphrase: 'Backup Passphrase 2026!',
+      session,
+    })
+    expect(backupText).not.toContain('Trip plan')
+    expect(backupText).not.toContain('data:image/png')
+
+    await clearAllData()
+    const restored = await restoreVaultFromBackup(
+      backupText,
+      'Backup Passphrase 2026!',
+      'Fresh Device Master Password',
+    )
+    const restoredNotes = await listRecords(restored)
+    expect(restoredNotes).toHaveLength(2)
+    expect(restoredNotes.find((r) => r.id === 'note-rich')).toEqual(richNote)
+    expect(restoredNotes.find((r) => r.id === 'note-legacy')).toEqual(legacyNote)
+  })
+
+
   it('exports, verifies, imports, and restores from backup with integrity checks', async () => {
     const session = await setupVault(MASTER)
     for (const r of sampleRecords()) await putVaultRecord(r, session)
